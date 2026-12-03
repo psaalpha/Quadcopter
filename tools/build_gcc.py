@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build both STM32F103 targets from the same source/include lists as Keil."""
+"""Build the STM32F103 CRSF target from the same source/include lists as Keil."""
 from pathlib import Path
 import argparse,os,shutil,subprocess,xml.etree.ElementTree as ET,json,re,struct
 ROOT=Path(__file__).resolve().parents[1]
@@ -11,14 +11,14 @@ def run(args):
     return result.stdout
 def main():
     p=argparse.ArgumentParser();p.add_argument('--compiler',default=os.environ.get('ARM_GCC','arm-none-eabi-gcc'))
-    p.add_argument('--target',choices=['Master_MCU','Slave_MCU']);args=p.parse_args()
+    p.add_argument('--target',choices=['Master_MCU']);args=p.parse_args()
     compiler=shutil.which(args.compiler) or args.compiler
     if not Path(compiler).is_file():raise SystemExit('ARM GCC not found; set ARM_GCC or use --compiler')
     prefix=str(Path(compiler).parent/'arm-none-eabi-')
     extension='.exe' if str(compiler).lower().endswith('.exe') else ''
     summary={}
     compiler_version=run([compiler,'--version']).splitlines()[0]
-    for board in ([args.target] if args.target else ['Master_MCU','Slave_MCU']):
+    for board in ([args.target] if args.target else ['Master_MCU']):
         project=ET.parse(ROOT/board/'Project.uvprojx')
         base=ROOT/board
         includes=[]
@@ -65,9 +65,10 @@ def main():
         for line in run([prefix+'nm'+extension,'--defined-only',elf]).splitlines():
             fields=line.split()
             if len(fields)==3:symbols[fields[2]]=(int(fields[0],16),fields[1])
-        vectors=struct.unpack('<16I',(build/'firmware.bin').read_bytes()[:64])
+        vectors=struct.unpack('<55I',(build/'firmware.bin').read_bytes()[:220])
         rtos=any('QUADCOPTER_FREERTOS' in d for d in defines)
-        for name,index in [('SVC_Handler',11),('PendSV_Handler',14),('SysTick_Handler',15)]:
+        for name,index in [('SVC_Handler',11),('PendSV_Handler',14),('SysTick_Handler',15),
+                           ('DMA1_Channel6_IRQHandler',32),('USART2_IRQHandler',54)]:
             address,kind=symbols[name]
             if vectors[index]!=(address|1) or (rtos and kind!='T'):
                 raise RuntimeError('Wrong exception vector: '+name)

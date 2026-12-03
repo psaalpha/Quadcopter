@@ -3,7 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 extern uint32_t fake_dma_flags;
-volatile uint32_t system_time_ms;
+static uint32_t system_time_ms;
+static uint32_t xTaskGetTickCountFromISR(void) { return system_time_ms; }
 static uint16_t counter_with_dma_progress(DMA_Channel_TypeDef *channel);
 /* White-box access keeps the target private in firmware. Interpose the
  * counter read so the second snapshot can see an unannounced overwrite. */
@@ -68,18 +69,18 @@ static void uart_error(void)
     USART2->SR = USART_FLAG_IDLE | USART_FLAG_ORE;
     USART2_IRQHandler();
     USART2->SR = 0u;
-    crsf_process();
+    consume_span();
 }
 
 int main(void)
 {
     uint8_t frame[26], noise[256] = {0};
     unsigned i;
-    crsf_init();
+    start_receiver();
     make_frame(frame);
     assert(!latest_target.valid);
     feed(frame, 11u, 1u);
-    crsf_process();
+    consume_span();
     assert(!latest_target.valid);
     system_time_ms = 4u;
     feed(frame + 11u, 15u, 1u);
@@ -87,9 +88,9 @@ int main(void)
     system_time_ms = 8u;
     feed(frame, 26u, 1u);
     system_time_ms = 12u;
-    crsf_process();
+    consume_span();
     assert(latest_target.sequence == 1u && latest_target.valid_frame_ms == 4u);
-    crsf_process();
+    consume_span();
     assert(latest_target.sequence == 2u && latest_target.valid_frame_ms == 8u);
     assert(latest_target.roll_deg == 10 && latest_target.pitch_deg == -10);
     assert(latest_target.yaw_dps_x10 == 900 && latest_target.throttle_percent == 0);
@@ -98,56 +99,56 @@ int main(void)
 
     frame[25] ^= 1u;
     feed(frame, 26u, 1u);
-    crsf_process();
+    consume_span();
     assert(crsf_crc_error_count == 1u && latest_target.sequence == 2u);
     frame[2] = CRSF_TYPE_LINK_STATS;
     frame[25] = crc8(frame + 2u, 23u);
     feed(frame, 26u, 1u);
-    crsf_process();
+    consume_span();
     assert(latest_target.valid_frame_ms == 8u && latest_target.sequence == 2u);
     make_frame(frame);
     feed(frame, 26u, 1u); /* starts at 104, crosses TC */
-    crsf_process();
+    consume_span();
     assert(latest_target.sequence == 3u && rx_overruns == 0u);
 
     /* Multiple RC frames in a single IDLE span. */
     feed(frame, 26u, 0u);
-    crsf_process();
+    consume_span();
     assert(latest_target.sequence == 3u);
     feed(frame, 26u, 1u);
-    crsf_process();
+    consume_span();
     assert(latest_target.sequence == 5u);
 
     /* Entire unobserved laps have zero modulo delta; sticky flags disagree. */
     feed(noise, 256u, 1u);
-    crsf_process();
+    consume_span();
     assert(ambiguous_samples == 1u && latest_target.sequence == 5u);
     feed(frame, 26u, 1u);
     feed(noise, 51u, 1u);
     feed(noise, 51u, 1u);
-    crsf_process(); /* 128 unread bytes fit */
+    consume_span(); /* 128 unread bytes fit */
     assert(latest_target.sequence == 6u && rx_overruns == 0u);
-    crsf_process();
-    crsf_process();
+    consume_span();
+    consume_span();
 
     feed(frame, 26u, 1u);
     feed(noise, 51u, 1u);
     feed(noise, 51u, 1u);
     inject_after_copy = 2; /* DMA writes byte 129 without any IDLE */
-    crsf_process();
+    consume_span();
     assert(rx_overruns == 1u && latest_target.sequence == 6u);
     uart_error();
 
     for (i = 0u; i < 5u; ++i) feed(frame, 26u, 1u);
-    crsf_process();
+    consume_span();
     assert(rx_overruns == 2u && latest_target.sequence == 6u);
     feed(frame, 10u, 1u);
-    crsf_process();
+    consume_span();
     fake_dma_flags |= DMA1_FLAG_TE6;
     DMA1_Channel6_IRQHandler();
-    crsf_process();
+    consume_span();
     feed(frame + 10u, 16u, 1u);
-    crsf_process();
+    consume_span();
     assert(hardware_errors == 2u && latest_target.sequence == 6u);
     uart_error();
 
@@ -156,7 +157,7 @@ int main(void)
     for (i = 0u; i < 100u; ++i) {
         system_time_ms = UINT32_MAX - 3u + 4u * i;
         feed(frame, 26u, 1u);
-        crsf_process();
+        consume_span();
         assert(latest_target.valid_frame_ms == system_time_ms);
     }
     assert(latest_target.sequence == 106u && read_total == write_total);
@@ -164,28 +165,28 @@ int main(void)
      * From offset 50, 90 bytes cross both HT and TC. */
     uart_error();
     feed(noise, 50u, 1u);
-    crsf_process();
+    consume_span();
     feed(noise, 90u, 1u);
-    crsf_process();
+    consume_span();
     assert(ambiguous_samples == 2u && latest_target.sequence == 106u);
 
     /* Corrupt framing, then a valid frame with opposite stick endpoints. */
     noise[0] = 0xc8u;
     noise[1] = 1u;
     feed(noise, 2u, 1u);
-    crsf_process();
+    consume_span();
     memset(frame + 3, 0xff, 22u);
     frame[25] = crc8(frame + 2u, 23u);
     mid_trim = 5.0f;
     roll_trim = 25.0f;
     feed(frame, 26u, 1u);
-    crsf_process();
+    consume_span();
     assert(latest_target.sequence == 107u && latest_target.arm == 1u);
     assert(latest_target.roll_deg == 30.0f && latest_target.throttle_percent == 100u);
     memset(frame + 3, 0, 22u);
     frame[25] = crc8(frame + 2u, 23u);
     feed(frame, 26u, 1u);
-    crsf_process();
+    consume_span();
     assert(latest_target.sequence == 108u && latest_target.arm == 0u);
     assert(latest_target.yaw_dps_x10 == -900 && latest_target.throttle_percent == 0u);
     puts("CRSF IDLE span, mapping and recovery tests passed");

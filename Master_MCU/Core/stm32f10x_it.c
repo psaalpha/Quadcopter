@@ -56,7 +56,6 @@ void NMI_Handler(void)
   */
 void HardFault_Handler(void)
 {
-  /* 异常不能只空转并维持旧PWM；写安全输出，停止喂狗等待复位。 */
   rtos_fault_stop();
 }
 
@@ -67,7 +66,6 @@ void HardFault_Handler(void)
   */
 void MemManage_Handler(void)
 {
-  /* 异常不能只空转并维持旧PWM；写安全输出，停止喂狗等待复位。 */
   rtos_fault_stop();
 }
 
@@ -78,7 +76,6 @@ void MemManage_Handler(void)
   */
 void BusFault_Handler(void)
 {
-  /* 异常不能只空转并维持旧PWM；写安全输出，停止喂狗等待复位。 */
   rtos_fault_stop();
 }
 
@@ -89,7 +86,6 @@ void BusFault_Handler(void)
   */
 void UsageFault_Handler(void)
 {
-  /* 异常不能只空转并维持旧PWM；写安全输出，停止喂狗等待复位。 */
   rtos_fault_stop();
 }
 

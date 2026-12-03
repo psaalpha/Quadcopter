@@ -338,7 +338,7 @@
               <MiscControls />
               <Define>USE_STDPERIPH_DRIVER,QUADCOPTER_FREERTOS</Define>
               <Undefine />
-              <IncludePath>.\Core;.\App;.\BSP;.\Control;.\Drivers\Bus;.\Drivers\Communication;.\Drivers\Sensors;..\Platform\STM32F1\CMSIS;..\Platform\STM32F1\SPL;..\Platform\STM32F1\System;..\Shared\Protocol;..\Shared\Drivers;..\Shared\Scheduling;..\Platform\FreeRTOS\Config;..\Platform\FreeRTOS\Kernel\include;..\Platform\FreeRTOS\Kernel\portable\RVDS\ARM_CM3</IncludePath>
+              <IncludePath>.\Core;.\BSP;.\Drivers\Communication;..\Platform\STM32F1\CMSIS;..\Platform\STM32F1\SPL;..\Platform\STM32F1\System;..\Platform\FreeRTOS\Config;..\Platform\FreeRTOS\Kernel\include;..\Platform\FreeRTOS\Kernel\portable\RVDS\ARM_CM3</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -428,76 +428,6 @@
               <FilePath>..\Platform\STM32F1\SPL\misc.h</FilePath>
             </File>
             <File>
-              <FileName>stm32f10x_adc.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_adc.c</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_adc.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_adc.h</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_bkp.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_bkp.c</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_bkp.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_bkp.h</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_can.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_can.c</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_can.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_can.h</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_cec.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_cec.c</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_cec.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_cec.h</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_crc.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_crc.c</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_crc.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_crc.h</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_dac.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_dac.c</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_dac.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_dac.h</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_dbgmcu.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_dbgmcu.c</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_dbgmcu.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_dbgmcu.h</FilePath>
-            </File>
-            <File>
               <FileName>stm32f10x_dma.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\Platform\STM32F1\SPL\stm32f10x_dma.c</FilePath>
@@ -506,36 +436,6 @@
               <FileName>stm32f10x_dma.h</FileName>
               <FileType>5</FileType>
               <FilePath>..\Platform\STM32F1\SPL\stm32f10x_dma.h</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_exti.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_exti.c</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_exti.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_exti.h</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_flash.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_flash.c</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_flash.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_flash.h</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_fsmc.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_fsmc.c</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_fsmc.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_fsmc.h</FilePath>
             </File>
             <File>
               <FileName>stm32f10x_gpio.c</FileName>
@@ -548,36 +448,6 @@
               <FilePath>..\Platform\STM32F1\SPL\stm32f10x_gpio.h</FilePath>
             </File>
             <File>
-              <FileName>stm32f10x_i2c.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_i2c.c</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_i2c.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_i2c.h</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_iwdg.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_iwdg.c</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_iwdg.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_iwdg.h</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_pwr.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_pwr.c</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_pwr.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_pwr.h</FilePath>
-            </File>
-            <File>
               <FileName>stm32f10x_rcc.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\Platform\STM32F1\SPL\stm32f10x_rcc.c</FilePath>
@@ -588,46 +458,6 @@
               <FilePath>..\Platform\STM32F1\SPL\stm32f10x_rcc.h</FilePath>
             </File>
             <File>
-              <FileName>stm32f10x_rtc.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_rtc.c</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_rtc.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_rtc.h</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_sdio.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_sdio.c</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_sdio.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_sdio.h</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_spi.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_spi.c</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_spi.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_spi.h</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_tim.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_tim.c</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_tim.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_tim.h</FilePath>
-            </File>
-            <File>
               <FileName>stm32f10x_usart.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\Platform\STM32F1\SPL\stm32f10x_usart.c</FilePath>
@@ -636,16 +466,6 @@
               <FileName>stm32f10x_usart.h</FileName>
               <FileType>5</FileType>
               <FilePath>..\Platform\STM32F1\SPL\stm32f10x_usart.h</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_wwdg.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_wwdg.c</FilePath>
-            </File>
-            <File>
-              <FileName>stm32f10x_wwdg.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_wwdg.h</FilePath>
             </File>
           </Files>
         </Group>
@@ -662,145 +482,15 @@
               <FileType>5</FileType>
               <FilePath>..\Platform\STM32F1\System\Delay.h</FilePath>
             </File>
-            <File>
-              <FileName>flash_config.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Platform\STM32F1\System\flash_config.c</FilePath>
-            </File>
-            <File>
-              <FileName>flash_config.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Platform\STM32F1\System\flash_config.h</FilePath>
-            </File>
           </Files>
         </Group>
         <Group>
           <GroupName>BSP</GroupName>
           <Files>
             <File>
-              <FileName>watchdog.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>BSP\watchdog.c</FilePath>
-            </File>
-            <File>
-              <FileName>watchdog.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>BSP\watchdog.h</FilePath>
-            </File>
-            <File>
-              <FileName>board_led.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>BSP\board_led.c</FilePath>
-            </File>
-            <File>
-              <FileName>board_led.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>BSP\board_led.h</FilePath>
-            </File>
-            <File>
-              <FileName>motor_pwm.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>BSP\motor_pwm.c</FilePath>
-            </File>
-            <File>
-              <FileName>motor_pwm.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>BSP\motor_pwm.h</FilePath>
-            </File>
-            <File>
-              <FileName>control_timers.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>BSP\control_timers.c</FilePath>
-            </File>
-            <File>
-              <FileName>control_timers.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>BSP\control_timers.h</FilePath>
-            </File>
-            <File>
               <FileName>board_config.h</FileName>
               <FileType>5</FileType>
               <FilePath>BSP\board_config.h</FilePath>
-            </File>
-          </Files>
-        </Group>
-        <Group>
-          <GroupName>Drivers / Bus</GroupName>
-          <Files>
-            <File>
-              <FileName>soft_i2c.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>Drivers\Bus\soft_i2c.c</FilePath>
-            </File>
-            <File>
-              <FileName>soft_i2c.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>Drivers\Bus\soft_i2c.h</FilePath>
-            </File>
-          </Files>
-        </Group>
-        <Group>
-          <GroupName>Drivers / Sensors</GroupName>
-          <Files>
-            <File>
-              <FileName>mpu6050.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>Drivers\Sensors\mpu6050.c</FilePath>
-            </File>
-            <File>
-              <FileName>mpu6050.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>Drivers\Sensors\mpu6050.h</FilePath>
-            </File>
-            <File>
-              <FileName>mpu6050_regs.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>Drivers\Sensors\mpu6050_regs.h</FilePath>
-            </File>
-          </Files>
-        </Group>
-        <Group>
-          <GroupName>Control</GroupName>
-          <Files>
-            <File>
-              <FileName>pid_controller.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>Control\pid_controller.c</FilePath>
-            </File>
-            <File>
-              <FileName>pid_controller.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>Control\pid_controller.h</FilePath>
-            </File>
-            <File>
-              <FileName>kalman_filter.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>Control\kalman_filter.c</FilePath>
-            </File>
-            <File>
-              <FileName>kalman_filter.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>Control\kalman_filter.h</FilePath>
-            </File>
-            <File>
-              <FileName>attitude_estimator.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>Control\attitude_estimator.c</FilePath>
-            </File>
-            <File>
-              <FileName>attitude_estimator.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>Control\attitude_estimator.h</FilePath>
-            </File>
-            <File>
-              <FileName>navigation_estimator.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>Control\navigation_estimator.c</FilePath>
-            </File>
-            <File>
-              <FileName>navigation_estimator.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>Control\navigation_estimator.h</FilePath>
             </File>
           </Files>
         </Group>
@@ -816,106 +506,6 @@
               <FileName>crsf.h</FileName>
               <FileType>5</FileType>
               <FilePath>Drivers\Communication\crsf.h</FilePath>
-            </File>
-            <File>
-              <FileName>bluetooth_serial.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>Drivers\Communication\bluetooth_serial.c</FilePath>
-            </File>
-            <File>
-              <FileName>bluetooth_serial.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>Drivers\Communication\bluetooth_serial.h</FilePath>
-            </File>
-            <File>
-              <FileName>slave_link.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>Drivers\Communication\slave_link.c</FilePath>
-            </File>
-            <File>
-              <FileName>slave_link.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>Drivers\Communication\slave_link.h</FilePath>
-            </File>
-          </Files>
-        </Group>
-        <Group>
-          <GroupName>Shared / Protocol</GroupName>
-          <Files>
-            <File>
-              <FileName>inter_mcu_protocol.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Shared\Protocol\inter_mcu_protocol.c</FilePath>
-            </File>
-            <File>
-              <FileName>inter_mcu_protocol.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Shared\Protocol\inter_mcu_protocol.h</FilePath>
-            </File>
-            <File>
-              <FileName>cv0850.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Shared\Protocol\cv0850.c</FilePath>
-            </File>
-            <File>
-              <FileName>cv0850.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Shared\Protocol\cv0850.h</FilePath>
-            </File>
-            <File>
-              <FileName>config_journal.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Shared\Protocol\config_journal.c</FilePath>
-            </File>
-            <File>
-              <FileName>config_journal.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Shared\Protocol\config_journal.h</FilePath>
-            </File>
-            <File>
-              <FileName>flight_parameters.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Shared\Protocol\flight_parameters.c</FilePath>
-            </File>
-            <File>
-              <FileName>flight_parameters.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Shared\Protocol\flight_parameters.h</FilePath>
-            </File>
-          </Files>
-        </Group>
-        <Group>
-          <GroupName>App</GroupName>
-          <Files>
-            <File>
-              <FileName>app_scheduler.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>App\app_scheduler.c</FilePath>
-            </File>
-            <File>
-              <FileName>app_scheduler.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>App\app_scheduler.h</FilePath>
-            </File>
-            <File>
-              <FileName>flight_safety.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>App\flight_safety.c</FilePath>
-            </File>
-            <File>
-              <FileName>flight_safety.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>App\flight_safety.h</FilePath>
-            </File>
-            <File>
-              <FileName>flight_controller.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>App\flight_controller.c</FilePath>
-            </File>
-            <File>
-              <FileName>flight_controller.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>App\flight_controller.h</FilePath>
             </File>
           </Files>
         </Group>
@@ -941,61 +531,6 @@
               <FileName>stm32f10x_it.h</FileName>
               <FileType>5</FileType>
               <FilePath>Core\stm32f10x_it.h</FilePath>
-            </File>
-          </Files>
-        </Group>
-        <Group>
-          <GroupName>Shared / Drivers</GroupName>
-          <Files>
-            <File>
-              <FileName>dma_rx.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Shared\Drivers\dma_rx.c</FilePath>
-            </File>
-            <File>
-              <FileName>dma_rx.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Shared\Drivers\dma_rx.h</FilePath>
-            </File>
-            <File>
-              <FileName>millisecond_clock.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Shared\Drivers\millisecond_clock.c</FilePath>
-            </File>
-            <File>
-              <FileName>millisecond_clock.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Shared\Drivers\millisecond_clock.h</FilePath>
-            </File>
-          </Files>
-        </Group>
-        <Group>
-          <GroupName>Shared / Scheduling</GroupName>
-          <Files>
-            <File>
-              <FileName>periodic_tasks.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Shared\Scheduling\periodic_tasks.c</FilePath>
-            </File>
-            <File>
-              <FileName>periodic_tasks.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Shared\Scheduling\periodic_tasks.h</FilePath>
-            </File>
-            <File>
-              <FileName>task_health.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Shared\Scheduling\task_health.c</FilePath>
-            </File>
-            <File>
-              <FileName>task_health.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Shared\Scheduling\task_health.h</FilePath>
-            </File>
-            <File>
-              <FileName>event_notify.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Shared\Scheduling\event_notify.h</FilePath>
             </File>
           </Files>
         </Group>

@@ -10,69 +10,11 @@ from pathlib import Path
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-PROJECTS = (
-    REPOSITORY_ROOT / "Master_MCU" / "Project.uvprojx",
-    REPOSITORY_ROOT / "Slave_MCU" / "Project.uvprojx",
-)
+PROJECTS = (REPOSITORY_ROOT / "Master_MCU" / "Project.uvprojx",)
 REQUIRED_FILES = (
-    "README.md",
-    "CHANGELOG.md",
-    "docs/ARCHITECTURE.md",
-    "docs/BUILD.md",
-    "docs/TESTING.md",
-    "docs/PINOUT.md",
-    "docs/PROTOCOL.md",
-    "docs/SAFETY.md",
-    "Shared/Protocol/inter_mcu_protocol.c",
-    "Shared/Protocol/inter_mcu_protocol.h",
-    "Master_MCU/Core/main.c",
-    "Master_MCU/Control/attitude_estimator.c",
-    "Master_MCU/Control/kalman_filter.c",
-    "Master_MCU/Control/pid_controller.c",
-    "Master_MCU/Drivers/Bus/soft_i2c.c",
-    "Slave_MCU/Core/main.c",
-    "Slave_MCU/BSP/board_inputs.c",
-    "Slave_MCU/Drivers/Sensors/BMP390/bmp390.c",
-    "Slave_MCU/Drivers/Sensors/BMP390/bmp3.c",
-    "Slave_MCU/Drivers/Sensors/BMP390/bmp3.h",
-    "Slave_MCU/Drivers/Sensors/BMP390/bmp3_defs.h",
-    "Master_MCU/App/app_scheduler.c",
-    "Master_MCU/App/flight_safety.c",
-    "Master_MCU/App/flight_controller.c",
-    "Master_MCU/Control/navigation_estimator.c",
-    "Shared/Protocol/cv0850.c",
-    "Shared/Protocol/flight_parameters.c",
-    "Shared/Protocol/config_journal.c",
-    "Platform/STM32F1/System/flash_config.c",
-    "Platform/STM32F1/GCC/startup_stm32f103.S",
-    "Platform/STM32F1/GCC/stm32f103.ld",
-    "tools/build_gcc.py",
-    "Master_MCU/BSP/board_config.h",
-    "Master_MCU/BSP/control_timers.c",
-    "Shared/Drivers/dma_rx.c",
-    "Shared/Drivers/millisecond_clock.c",
-    "Shared/Scheduling/periodic_tasks.c",
-    "Slave_MCU/App/slave_app.c",
-    "Slave_MCU/App/slave_scheduler.c",
-    "Slave_MCU/BSP/slave_board.c",
-    "Slave_MCU/Drivers/Communication/master_link.c",
-    "tests/host/test_scheduler.c",
-    "tests/host/test_slave_io.c",
-    "tests/host/test_slave_app.c",
-    "tests/host/test_inter_mcu_protocol.c",
-    "tests/host/test_flight_safety.c",
-)
-REMOVED_DUPLICATE_DIRECTORIES = (
-    "Master_MCU/User",
-    "Master_MCU/Hardware",
-    "Slave_MCU/User",
-    "Slave_MCU/Hardware",
-    "Master_MCU/Start",
-    "Master_MCU/Library",
-    "Master_MCU/System",
-    "Slave_MCU/Start",
-    "Slave_MCU/Library",
-    "Slave_MCU/System",
+    "README.md", "CHAT_HANDOFF.md", "CODEX_AUDIT_REPORT.md",
+    "Master_MCU/Core/main.c", "Master_MCU/Drivers/Communication/crsf.c",
+    "tests/host/test_crsf_io.c",
 )
 
 
@@ -141,19 +83,7 @@ def validate_keil_project(project: Path) -> list[str]:
                 f"missing include directory: {raw_path}"
             )
 
-    project_text = project.read_text(encoding="utf-8")
-    if r"..\Shared\Protocol\inter_mcu_protocol.c" not in project_text:
-        errors.append(
-            f"{project.relative_to(REPOSITORY_ROOT)} does not compile "
-            "the shared inter-MCU protocol"
-        )
-
-    for shared in (r"..\Shared\Drivers\dma_rx.c",
-                   r"..\Shared\Drivers\millisecond_clock.c",
-                   r"..\Shared\Scheduling\periodic_tasks.c"):
-        if shared not in project_text:
-            errors.append(f"{project.relative_to(REPOSITORY_ROOT)} does not compile {shared}")
-    if project.parent.name in ("Master_MCU", "Slave_MCU"):
+    if project.parent.name == "Master_MCU":
         for node in root.iter():
             if (node.tag in ("IROM", "OCR_RVCT4") and int(node.findtext("StartAddress") or "0", 0) == 0x08000000 and
                     int(node.findtext("Size") or "0", 0) > 0xF800):
@@ -211,10 +141,6 @@ def main() -> int:
         if not (REPOSITORY_ROOT / relative_path).is_file():
             errors.append(f"required file is missing: {relative_path}")
 
-    for relative_path in REMOVED_DUPLICATE_DIRECTORIES:
-        if (REPOSITORY_ROOT / relative_path).exists():
-            errors.append(f"obsolete or duplicate directory returned: {relative_path}")
-
     errors.extend(validate_cmake_paths())
 
     for project in PROJECTS:
@@ -233,10 +159,8 @@ def main() -> int:
 
     print("Project validation passed:")
     print("  - required project files are present")
-    print("  - obsolete and duplicate directories are absent")
-    print("  - both Keil projects and option file lists agree")
+    print("  - Keil project and option file lists agree")
     print("  - all Keil source and include references exist")
-    print("  - both firmware targets compile the shared protocol")
     print("  - internal Markdown document links resolve")
     print("  - literal CMake source and include paths exist")
     return 0

@@ -14,11 +14,13 @@
 #include <string.h>
 #ifdef QUADCOPTER_FREERTOS
 #include "rtos_support.h"
+#if configTICK_RATE_HZ != 1000u
+#error CRSF timestamps require a 1 ms FreeRTOS tick
+#endif
 #endif
 
 #define CRSF_BAUDRATE 420000u
 #define UART_ERRORS (USART_FLAG_ORE | USART_FLAG_FE | USART_FLAG_NE | USART_FLAG_PE)
-extern volatile uint32_t system_time_ms;
 
 typedef struct {
     float roll_deg, pitch_deg;
@@ -31,17 +33,15 @@ typedef struct {
 /* Only CRSF_Task writes a target. Volatile keeps it visible in Watch; there is
  * no cross-task read contract. An ARM switch request is not permission to arm. */
 static volatile crsf_target_t latest_target;
-static float mid_trim, roll_trim, pitch_trim;
-#ifdef QUADCOPTER_FREERTOS
+static float mid_trim = BOARD_RC_MID_TRIM_US;
+static float roll_trim = BOARD_RC_ROLL_TRIM_DEG;
+static float pitch_trim = BOARD_RC_PITCH_TRIM_DEG;
 static int16_t rc_channels[16];
 static volatile uint32_t crsf_crc_error_count;
+#ifdef QUADCOPTER_FREERTOS
 static TaskHandle_t crsf_handle;
 static StaticTask_t crsf_cb;
 static StackType_t crsf_stack[512];
-#else
-int16_t rc_channels[16];
-volatile uint8_t crsf_frame_received;
-volatile uint32_t crsf_valid_frame_count, crsf_crc_error_count;
 #endif
 
 static volatile uint8_t crsf_dma_buf[CRSF_DMA_BUF_SIZE];
@@ -62,7 +62,7 @@ static uint32_t span_ms;
 static uint32_t cycle_count(void)
 {
 #ifdef QUADCOPTER_FREERTOS
-    return *(volatile uint32_t *)0xE0001004u; /* DWT enabled by control TIM2 startup */
+    return *(volatile uint32_t *)0xE0001004u; /* DWT enabled before scheduler startup */
 #else
     return 0u;
 #endif
@@ -87,10 +87,6 @@ static uint8_t crsf_crc8_dvb_s2(const uint8_t *data, uint8_t len);
 static void start_receiver(void)
 {
     memset(rc_channels, 0, sizeof(rc_channels));
-#ifndef QUADCOPTER_FREERTOS
-    crsf_frame_received = 0;
-    crsf_valid_frame_count = 0;
-#endif
     crsf_crc_error_count = 0;
 
     /* 安全默认值：横滚/俯仰/偏航居中，油门最低。 */
@@ -241,7 +237,7 @@ void DMA1_Channel6_IRQHandler(void)
 void USART2_IRQHandler(void)
 {
     uint32_t entered = cycle_count();
-    uint32_t idle_ms = system_time_ms;
+    uint32_t idle_ms = (uint32_t)xTaskGetTickCountFromISR(); /* 1 ms per tick */
     uint32_t status = USART2->SR;
     uint32_t delta, flags;
     if (!(status & (USART_FLAG_IDLE | UART_ERRORS))) return;
@@ -331,13 +327,6 @@ static void consume_span(void)
 }
 
 #ifdef QUADCOPTER_FREERTOS
-void crsf_configure_trim(float mid, float roll_deg, float pitch_deg)
-{
-    mid_trim = mid;
-    roll_trim = roll_deg;
-    pitch_trim = pitch_deg;
-}
-
 static void CRSF_Task(void *argument)
 {
     (void)argument;
@@ -353,10 +342,6 @@ void crsf_create_task(void)
     crsf_handle = xTaskCreateStatic(CRSF_Task, "CRSF", 512u, NULL, 4u, crsf_stack, &crsf_cb);
     configASSERT(crsf_handle != NULL);
 }
-#else
-void crsf_init(void) { start_receiver(); }
-void crsf_process(void) { consume_span(); }
-uint32_t crsf_get_rx_overruns(void) { return rx_overruns; }
 #endif
 
 static float limit(float value, float low, float high)
@@ -391,10 +376,6 @@ static void update_target(void)
     if (read_epoch == rx_epoch && DMA_GetFlagStatus(DMA1_FLAG_TE6) == RESET &&
         !(USART2->SR & UART_ERRORS)) {
         latest_target = target;
-#ifndef QUADCOPTER_FREERTOS
-        crsf_valid_frame_count++;
-        crsf_frame_received = 1u;
-#endif
     }
     __set_PRIMASK(mask);
 }

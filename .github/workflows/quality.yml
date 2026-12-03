@@ -2,7 +2,7 @@ name: Firmware quality gates
 
 on:
   push:
-    branches: [baremetal, freertos]
+    branches: [freertos-v2]
   pull_request:
 
 permissions:
@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install ARM toolchain
         run: sudo apt-get update && sudo apt-get install --no-install-recommends -y gcc-arm-none-eabi libnewlib-arm-none-eabi
-      - name: Build Master and Slave firmware
+      - name: Build Master CRSF firmware
         run: python3 tools/build_gcc.py
       - name: Keep firmware and memory reports
         uses: actions/upload-artifact@v4
@@ -41,4 +41,4 @@ jobs:
           name: firmware-${{ github.sha }}
           path: |
             build/firmware-gcc/summary.json
-            build/firmware-gcc/*/firmware.*
+            build/firmware-gcc/Master_MCU/firmware.*

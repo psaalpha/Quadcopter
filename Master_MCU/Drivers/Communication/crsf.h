@@ -25,25 +25,6 @@
 #define CRSF_RC_OUT_MIN            1000u
 #define CRSF_RC_OUT_MAX            2000u
 
-/* ============================================
- * Receiver setup
- * ============================================ */
-#ifdef QUADCOPTER_FREERTOS
-/* Startup-only configuration. Targets stay private until the consumer is designed. */
-void crsf_configure_trim(float mid, float roll_deg, float pitch_deg);
 void crsf_create_task(void);
-#else
-extern int16_t rc_channels[16];           /* Decoded RC channels (1000~2000) */
-extern volatile uint8_t crsf_frame_received; /* Flag: valid frame decoded */
-extern volatile uint32_t crsf_valid_frame_count;
-extern volatile uint32_t crsf_crc_error_count;
 
-/* ============================================
- * Public API
- * ============================================ */
-void crsf_init(void);
-void crsf_process(void);
-uint32_t crsf_get_rx_overruns(void);
 #endif
-
-#endif /* MASTER_MCU_DRIVERS_COMMUNICATION_CRSF_H */

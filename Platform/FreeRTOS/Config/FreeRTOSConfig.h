@@ -4,9 +4,9 @@
 extern uint32_t SystemCoreClock;
 void rtos_fault_stop(void);
 
-/* 两颗 F103 都是单核：所谓并发，是内核保存/恢复任务栈后轮流执行。
+/* F103 是单核：所谓并发，是内核保存/恢复任务栈后轮流执行。
  * 优先级数字越大越先运行；最高业务任务必须尽快阻塞，不能 while(1) 空转。
- * SysTick 只服务内核的 1ms tick，TIM2 保留原周期发布和真实毫秒记账。
+ * SysTick 提供 1 ms Tick，CRSF 在 IDLE 中断中记录当前 Tick。
  */
 #define configUSE_PREEMPTION                     1
 #define configUSE_TIME_SLICING                   0
@@ -47,7 +47,7 @@ void rtos_fault_stop(void);
 
 /* STM32F103 实现 4 位中断优先级，SPL 使用未移位值 0..15。
  * Group_4 = 4 位抢占、0 位子优先级。中断数字越小越紧急，和任务相反。
- * 只有数值 >=5 的中断可调用 FromISR API；所有业务 IRQ 设置为 6/7/8。
+ * 只有数值 >=5 的中断可调用 FromISR API；USART2 和 DMA1_Channel6 使用 7。
  * BASEPRI=0x50 的临界区屏蔽这些 IRQ；0..4 预留且不能调用内核。
  */
 #define configPRIO_BITS                         4u
