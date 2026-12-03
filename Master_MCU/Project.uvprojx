@@ -898,6 +898,16 @@
               <FilePath>App\app_scheduler.h</FilePath>
             </File>
             <File>
+              <FileName>master_runtime.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>App\master_runtime.c</FilePath>
+            </File>
+            <File>
+              <FileName>master_runtime.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>App\master_runtime.h</FilePath>
+            </File>
+            <File>
               <FileName>flight_safety.c</FileName>
               <FileType>1</FileType>
               <FilePath>App\flight_safety.c</FilePath>
