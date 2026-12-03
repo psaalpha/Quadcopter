@@ -22,20 +22,9 @@
 #define CRSF_BAUDRATE 420000u
 #define UART_ERRORS (USART_FLAG_ORE | USART_FLAG_FE | USART_FLAG_NE | USART_FLAG_PE)
 
-typedef struct {
-    float roll_deg, pitch_deg;
-    int16_t yaw_dps_x10;
-    uint8_t throttle_percent, servo, mag_calibrate, navigation, arm;
-    uint8_t valid;
-    uint32_t valid_frame_ms, sequence;
-} crsf_target_t;
-
-/* Only CRSF_Task writes a target. Volatile keeps it visible in Watch; there is
- * no cross-task read contract. An ARM switch request is not permission to arm. */
-static volatile crsf_target_t latest_target;
+/* Debug copy only. Readers use the mailbox. */
+static volatile RC_Command latest_target;
 static float mid_trim = BOARD_RC_MID_TRIM_US;
-static float roll_trim = BOARD_RC_ROLL_TRIM_DEG;
-static float pitch_trim = BOARD_RC_PITCH_TRIM_DEG;
 static int16_t rc_channels[16];
 static volatile uint32_t crsf_crc_error_count;
 #ifdef QUADCOPTER_FREERTOS
@@ -337,10 +326,17 @@ static void CRSF_Task(void *argument)
     }
 }
 
-void crsf_create_task(void)
+static QueueHandle_t rc_queue;
+static StaticQueue_t rc_cb;
+static uint8_t rc_storage[sizeof(RC_Command)];
+
+QueueHandle_t crsf_create_task(void)
 {
+    rc_queue = xQueueCreateStatic(1, sizeof(RC_Command), rc_storage, &rc_cb);
+    configASSERT(rc_queue != NULL);
     crsf_handle = xTaskCreateStatic(CRSF_Task, "CRSF", 512u, NULL, 4u, crsf_stack, &crsf_cb);
     configASSERT(crsf_handle != NULL);
+    return rc_queue;
 }
 #endif
 
@@ -349,19 +345,18 @@ static float limit(float value, float low, float high)
     return value < low ? low : value > high ? high : value;
 }
 
-static float stick_angle(int16_t pulse, float trim)
+static int16_t stick_percent(int16_t pulse)
 {
-    int16_t command = (int16_t)limit((pulse - 1500.0f - mid_trim) / 5.0f, -100, 100);
-    return limit(command * 0.1f + trim, -30, 30);
+    return (int16_t)limit((pulse - 1500.0f - mid_trim) / 5.0f, -100, 100);
 }
 
 static void update_target(void)
 {
-    crsf_target_t target = {0};
+    RC_Command target = {0};
     int16_t arm = rc_channels[BOARD_RC_CHANNEL_ARM];
     uint32_t mask;
-    target.roll_deg = stick_angle(rc_channels[BOARD_RC_CHANNEL_ROLL], roll_trim);
-    target.pitch_deg = stick_angle(rc_channels[BOARD_RC_CHANNEL_PITCH], pitch_trim);
+    target.roll_percent = stick_percent(rc_channels[BOARD_RC_CHANNEL_ROLL]);
+    target.pitch_percent = stick_percent(rc_channels[BOARD_RC_CHANNEL_PITCH]);
     target.yaw_dps_x10 = (int16_t)limit((rc_channels[BOARD_RC_CHANNEL_YAW] - 1500) * 1.8f, -900, 900);
     target.throttle_percent = (uint8_t)((rc_channels[BOARD_RC_CHANNEL_THROTTLE] - 1000) / 10);
     target.servo = rc_channels[BOARD_RC_CHANNEL_SERVO] > 1500;
@@ -376,6 +371,11 @@ static void update_target(void)
     if (read_epoch == rx_epoch && DMA_GetFlagStatus(DMA1_FLAG_TE6) == RESET &&
         !(USART2->SR & UART_ERRORS)) {
         latest_target = target;
+        __set_PRIMASK(mask);
+#ifdef QUADCOPTER_FREERTOS
+        xQueueOverwrite(rc_queue, &target);
+#endif
+        return;
     }
     __set_PRIMASK(mask);
 }

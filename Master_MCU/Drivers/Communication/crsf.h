@@ -25,6 +25,18 @@
 #define CRSF_RC_OUT_MIN            1000u
 #define CRSF_RC_OUT_MAX            2000u
 
-void crsf_create_task(void);
+typedef struct {
+    int16_t roll_percent, pitch_percent;
+    int16_t yaw_dps_x10;
+    uint8_t throttle_percent, servo, mag_calibrate, navigation, arm;
+    uint8_t valid;
+    uint32_t valid_frame_ms, sequence;
+} RC_Command;
+
+#ifdef QUADCOPTER_FREERTOS
+#include "FreeRTOS.h"
+#include "queue.h"
+QueueHandle_t crsf_create_task(void);
+#endif
 
 #endif

@@ -12,7 +12,7 @@ void rtos_fault_stop(void);
 #define configUSE_TIME_SLICING                   0
 #define configCPU_CLOCK_HZ                       SystemCoreClock
 #define configTICK_RATE_HZ                       1000u
-#define configMAX_PRIORITIES                     6u
+#define configMAX_PRIORITIES                     7u
 #define configMINIMAL_STACK_SIZE                 128u
 #define configMAX_TASK_NAME_LEN                  12u
 #define configTICK_TYPE_WIDTH_IN_BITS            TICK_TYPE_WIDTH_32_BITS

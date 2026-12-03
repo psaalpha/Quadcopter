@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the STM32F103 CRSF target from the same source/include lists as Keil."""
+"""Build the STM32F103 Master target from the same source/include lists as Keil."""
 from pathlib import Path
 import argparse,os,shutil,subprocess,xml.etree.ElementTree as ET,json,re,struct
 ROOT=Path(__file__).resolve().parents[1]
@@ -68,7 +68,8 @@ def main():
         vectors=struct.unpack('<55I',(build/'firmware.bin').read_bytes()[:220])
         rtos=any('QUADCOPTER_FREERTOS' in d for d in defines)
         for name,index in [('SVC_Handler',11),('PendSV_Handler',14),('SysTick_Handler',15),
-                           ('DMA1_Channel6_IRQHandler',32),('USART2_IRQHandler',54)]:
+                           ('DMA1_Channel6_IRQHandler',32),('USART2_IRQHandler',54),
+                           ('TIM2_IRQHandler',44),('TIM3_IRQHandler',45)]:
             address,kind=symbols[name]
             if vectors[index]!=(address|1) or (rtos and kind!='T'):
                 raise RuntimeError('Wrong exception vector: '+name)

@@ -1,6 +1,6 @@
 #include "stm32f10x.h"
 #include "rtos_support.h"
-#include "crsf.h"
+#include "angle_control.h"
 
 int main(void)
 {
@@ -13,7 +13,7 @@ int main(void)
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
     *(volatile uint32_t *)0xE0001000u |= 1u;
 
-    crsf_create_task();
+    control_create_tasks(crsf_create_task());
     vTaskStartScheduler();
     rtos_fault_stop();
     return 0;

@@ -1,6 +1,9 @@
-# FreeRTOS V2 · STM32F103C8 遥控输入
+# FreeRTOS V2 · STM32F103C8 遥控、姿态与角度外环
 
-当前只有一条业务。USART2 接收 CRSF，IDLE 中断通知 `CRSF_Task`，任务校验、解包、映射并保存私有目标 `latest_target`。目标消费者待设计。本版没有飞行控制或执行器输出。
+CRSF 和 IMU 分别发布最新输入。100 Hz 外环读取两个静态邮箱，计算三轴目标角速度及基础油门。结果只供调试观察。输入过期处理、内环和执行器输出尚未接入。
+
+- [任务、定时器与邮箱](Master_MCU/Core/control_tasks.c)
+- [角度外环](Master_MCU/Control/angle_control.c)
 
 - [工程交接与验证](CHAT_HANDOFF.md)
 - [启动入口](Master_MCU/Core/main.c)

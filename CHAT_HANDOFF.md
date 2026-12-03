@@ -1,6 +1,28 @@
 # FreeRTOS V2 · 工程交接
 
-## 当前范围
+## 当前范围 · 2026-12-03 · 三项业务
+
+按用户在《FreeRTOS》中确认的逻辑逐步编写普通 C 代码。每次只实现已定稿的业务，不引入统一模块管理框架。以下记录取代下方单一 CRSF 阶段的范围与接口说明。
+
+基于 [V2 7ecd0d6](https://github.com/psaalpha/Quadcopter/tree/7ecd0d6d004e73e935ce5d44f7bb8af0557f07fb)，复用原 freertos d458668 的传感器代码与默认参数。STM32F103C8，SPL，FreeRTOS 静态任务及队列。[main](Master_MCU/Core/main.c) 创建两个邮箱、三个任务，再启动调度器。另有内核 Idle。
+
+| 任务 | 暂定优先级 | 触发 | 输入 → 输出 |
+|---|---:|---|---|
+| CRSF_Task | 4 | USART2 IDLE 通知 | PA3、420000 8N1、DMA1_CH6 循环 128 B → RC_Command |
+| IMU_Task | 6 | TIM3 更新通知，500 Hz | PA6/PA7 软件 I2C、MPU6050 → AttitudeSnapshot |
+| AngleControlTask | 5 | TIM2 更新通知，100 Hz | 两份最新快照 → 三轴目标角速度和基础油门 |
+
+- [CRSF](Master_MCU/Drivers/Communication/crsf.c) 保留解包、CRC 和 DMA 错误处理。局部生成 Roll/Pitch 整数百分比、Yaw（0.1 °/s）、油门百分比、CH5–8 开关、有效帧时间及序号。旧工程的舵机、磁校准、导航、解锁开关只保留映射。
+- [姿态解算](Master_MCU/Control/attitude_estimator.c) 沿用原量程、零偏、安装偏移、滤波与 2 ms 积分。读取成功后发布三轴角度、角速度、读取起点的 Tick 和序号。无从板磁航向输入，Yaw 仅积分。未接入 Flash 参数。
+- [任务与中断](Master_MCU/Core/control_tasks.c) 中 IMU 完成初始化调用后开启两个独立时基。HCLK 72 MHz、PCLK1 36 MHz，APB1 分频为 2，定时器时钟为 72 MHz。TIM3 为 72 MHz ÷ (71+1) ÷ (1999+1)，TIM2 为 72 MHz ÷ (7199+1) ÷ (99+1)。V2 无旧 TIM2 调度，无 TIM3 引脚输出。NVIC 分组 4，TIM3/TIM2/串口与 DMA 优先级为 5/6/7，符合 FromISR 数值下限 5。周期通知积压合并执行一次，不补算。
+- 两个生产者各自 xQueueOverwrite 长度为 1 的静态邮箱。外环每次分别 xQueuePeek，等待时间为 0。两份快照各自完整，无同时采样保证。邮箱未齐跳过本次计算。
+- [外环](Master_MCU/Control/angle_control.c) 将摇杆百分比乘 0.1° 加配平，目标和实测横滚、俯仰均限幅 ±30°。首次以实测航向为基准，死区 ±3 °/s，按 10 ms 积分并取最短角差。默认 P 增益依次 12.03、6.03、5.72，来自原 Shared/Protocol/flight_parameters.c。基础油门 0–100%。私有 latest_angle 只供 Watch，valid 仅表示已有计算结果。
+
+**设计边界**　按用户决定，撤去本轮临时加入的超时与恢复判断。输入停止更新后邮箱仍保留旧值，非零 Yaw 命令仍会累积。失联和故障处理留待后续业务。未实现外环输出传递、内环、混控、PWM、开关动作或主从通信。
+
+**验证记录**　三个模块编译通过。Keil ARMCC5 零错误零警告。ARM GCC 链接和向量检查通过，Flash 19196 B、RAM 10928 B。主机 CRSF、姿态估计、角度外环 3 项回归通过。未上板，实际 2 ms 采集耗时、任务抖动、IDLE 间完整回卷及最长消费延迟仍待拆桨台架验证。下方 DMA 限制仍适用。
+
+## 历史范围 · 7ecd0d6 · 仅 CRSF
 
 2026-12-03，用户明确从最小基础工程逐项设计业务。**此分支只有 Master MCU 的 CRSF 输入业务。** 旧控制、蓝牙、采集、显示、主从链路等业务代码和从 MCU 工程已从 V2 移出。后续按用户确认的逻辑逐步添加，最后一起调整时序与数据流。单块业务能否独立上板运行，不作为当前交付条件。
 

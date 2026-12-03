@@ -9,3 +9,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang
 else()
     message(FATAL_ERROR "CRSF register tests require Linux/WSL and GNU or Clang")
 endif()
+
+add_executable(angle_control_test test_angle_control.c ../../Master_MCU/Control/angle_control.c)
+add_executable(yaw_estimator_test test_yaw_estimator.c ../../Master_MCU/Control/attitude_estimator.c
+    ../../Master_MCU/Control/kalman_filter.c)
+foreach(target angle_control_test yaw_estimator_test)
+    target_include_directories(${target} PRIVATE fakes/serial ../../Master_MCU/BSP
+        ../../Master_MCU/Control ../../Master_MCU/Drivers/Communication ../../Master_MCU/Drivers/Sensors)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Werror -pedantic -UNDEBUG)
+    target_link_libraries(${target} PRIVATE m)
+    add_test(NAME ${target} COMMAND ${target})
+endforeach()

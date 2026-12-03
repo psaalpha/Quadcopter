@@ -338,7 +338,7 @@
               <MiscControls />
               <Define>USE_STDPERIPH_DRIVER,QUADCOPTER_FREERTOS</Define>
               <Undefine />
-              <IncludePath>.\Core;.\BSP;.\Drivers\Communication;..\Platform\STM32F1\CMSIS;..\Platform\STM32F1\SPL;..\Platform\STM32F1\System;..\Platform\FreeRTOS\Config;..\Platform\FreeRTOS\Kernel\include;..\Platform\FreeRTOS\Kernel\portable\RVDS\ARM_CM3</IncludePath>
+              <IncludePath>.\Core;.\BSP;.\Control;.\Drivers\Bus;.\Drivers\Sensors;.\Drivers\Communication;..\Platform\STM32F1\CMSIS;..\Platform\STM32F1\SPL;..\Platform\STM32F1\System;..\Platform\FreeRTOS\Config;..\Platform\FreeRTOS\Kernel\include;..\Platform\FreeRTOS\Kernel\portable\RVDS\ARM_CM3</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -467,6 +467,11 @@
               <FileType>5</FileType>
               <FilePath>..\Platform\STM32F1\SPL\stm32f10x_usart.h</FilePath>
             </File>
+            <File>
+              <FileName>stm32f10x_tim.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_tim.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -532,6 +537,11 @@
               <FileType>5</FileType>
               <FilePath>Core\stm32f10x_it.h</FilePath>
             </File>
+            <File>
+              <FileName>control_tasks.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>Core\control_tasks.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -561,6 +571,76 @@
               <FileName>rtos_support.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\Platform\FreeRTOS\Config\rtos_support.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Drivers / Bus</GroupName>
+          <Files>
+            <File>
+              <FileName>soft_i2c.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>Drivers\Bus\soft_i2c.c</FilePath>
+            </File>
+            <File>
+              <FileName>soft_i2c.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>Drivers\Bus\soft_i2c.h</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Drivers / Sensors</GroupName>
+          <Files>
+            <File>
+              <FileName>mpu6050.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>Drivers\Sensors\mpu6050.c</FilePath>
+            </File>
+            <File>
+              <FileName>mpu6050.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>Drivers\Sensors\mpu6050.h</FilePath>
+            </File>
+            <File>
+              <FileName>mpu6050_regs.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>Drivers\Sensors\mpu6050_regs.h</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Control</GroupName>
+          <Files>
+            <File>
+              <FileName>angle_control.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>Control\angle_control.c</FilePath>
+            </File>
+            <File>
+              <FileName>angle_control.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>Control\angle_control.h</FilePath>
+            </File>
+            <File>
+              <FileName>attitude_estimator.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>Control\attitude_estimator.c</FilePath>
+            </File>
+            <File>
+              <FileName>attitude_estimator.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>Control\attitude_estimator.h</FilePath>
+            </File>
+            <File>
+              <FileName>kalman_filter.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>Control\kalman_filter.c</FilePath>
+            </File>
+            <File>
+              <FileName>kalman_filter.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>Control\kalman_filter.h</FilePath>
             </File>
           </Files>
         </Group>
