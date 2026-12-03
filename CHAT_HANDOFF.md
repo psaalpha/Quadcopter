@@ -1,6 +1,37 @@
 # STM32 双 MCU 四轴飞控 · ChatGPT 与 Codex 工程交接
 
-## 当前约定 · 按业务逻辑分步设计
+## 当前阶段 · Master CRSF 输入已实现，消费者待设计
+
+2026-12-03，用户选定第一个业务主题。V2 从遥控输入做到任务私有的最新目标。**本版主控按输入台架固件使用。ControlTask 无法通过遥控解锁，舵机、校准、导航等开关仅记录为请求。** 后文的旧版 512 B 接收、5 ms 轮询、控制和解锁描述属于原分支。主控 IMU、角度环、遥测周期沿用基线，从控源码无改动。[源码提交及差异](https://github.com/psaalpha/Quadcopter/commit/94cf4bdd094c3ff209cbc8786309c6a61d143b2c)
+
+### 接收与目标如何产生
+
+1. 主控控制任务优先级 5，CRSF_Task 为 4，蓝牙为 2。静态 CRSF 栈 512 字（2048 B）。主控启动时复制已加载的 Mid、RAIM、PAIM 校准值，创建任务。该任务首次运行时才开放 USART2 与 DMA 中断，避免在内核启动前发送通知。[main.c](Master_MCU/Core/main.c) · [flight_controller.c](Master_MCU/App/flight_controller.c)
+2. USART2 PA3 RX，420000 baud，8N1，DMA1_Channel6 Circular，128 B。IRQ 优先级 7。正常仅 USART IDLE 中断；另处理串口 ORE/FE/NE/PE 和 DMA TE。ISR 由 CNDTR 计算写位置与模 128 增量，独占 write_total、last_write_pos。每个非空批次记录长度、TIM2 业务毫秒和 DWT 周期计数，使用 vTaskNotifyGiveFromISR 和 portYIELD_FROM_ISR 通知任务。
+3. ulTaskNotifyTake(pdFALSE, portMAX_DELAY) 每次消费一次计数。任务独占 read_total，依据无符号写读差与模 128 下标复制一个批次。复制前后均复查最新的 ISR 位置、尚未 IDLE 的 DMA 进度及错误状态。积压等于 128 B 可容纳，大于 128 B 才判覆盖。硬件错误或圈数歧义时 ISR 重启 DMA 并切换接收代次，任务观察新代次后自行复位读游标与解析器。覆盖会丢弃不确定批次并重置半帧。
+4. 保留原 CRSF 状态机、CRC8 DVB-S2、16 × 11 bit 解包及 1000–2000 通道映射。通过完整长度、类型 0x16 和 CRC 检查后，才更新私有 latest_target。valid 表示曾收到有效帧，不能单凭此位判断链路仍健康。sequence 是本地有效帧计数，可无符号回绕。valid_frame_ms 取 CRC 字节所在批次的 IDLE ISR 时间。同一批内多帧共用时间戳，序号逐帧增加。
+5. Roll/Pitch 单位为度，保留原量化、启动校准和限幅。Yaw 单位为 0.1°/s，范围 ±900；死区和航向积分属于后续消费逻辑。油门为 0–100%，CH5/6/7 为舵机、磁校准和导航请求，CH8 为关 0、开 1、中间 2。运行期修改校准值需保存并重启才能影响当前 CRSF 映射。接入消费者时应避免重复加角度偏移。
+
+关键位置见 [crsf.c](Master_MCU/Drivers/Communication/crsf.c) 的 sample_progress（195）、USART2_IRQHandler（241）、unread_intact（270）、consume_span（289）、CRSF_Task（341）、update_target（373）。没有目标队列、邮箱、共享读取接口或控制侧通知。原分支的控制回归保留在非 FreeRTOS 主机路径。
+
+### 128 B 的成立条件和台架验收
+
+- 250 Hz、4 ms 是用户给定的 ELRS 预期。26 B 的通道帧按 8N1 占线约 0.619 ms，满线 128 B 约 3.048 ms。假定刚收到 26 B，另有 102 B 空间，若总线立即满速续传，约 2.43 ms 即用完余量。若每次只有 26 B，四帧积压为 104 B，第五帧使积压达到 130 B。链路统计等附加帧还会占用容量。
+- 两次写位置采样间必须少于 128 B。HT/TC 中断关闭，只检查硬件粘滞标志与位置是否一致。两种标志同时出现时，无法排除额外整圈，保守丢弃。即使少于 128 B，单批超过 64 B 也可能因起点不同触发此行为。单批 ≤64 B 可避开跨两个边界。无 IDLE 连续流没有正常唤醒保障，标志也无法恢复丢失圈数。[STM32F1 参考手册 RM0008，DMA](https://www.st.com/resource/en/reference_manual/rm0008-stm32f103xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=278)
+- 拆桨台架用逻辑分析仪记录 PA3 的帧、空隙与每次 IDLE 间的字节数。覆盖正常遥控、附加帧、重连、控制高负载、蓝牙调参和停机保存 Flash。后者会屏蔽中断，尤其需要对照原始波形。记录测试时长、有效帧数及错误后的首个有效目标。
+- Watch 读取 max_idle_delta、max_backlog、rx_overruns、ambiguous_samples、uncertain_reads、hardware_errors、crsf_crc_error_count。前两项是已采样的增量与已发布的积压，无法代替线上的原始字节计数。
+- max_service_delay_cycles 与 max_copy_delay_cycles 分别量取 IDLE ISR 入口到该批开始复制、完成复制复检的最大周期差。按实测核心频率换算，72 MHz 时除以 72 得到 µs。被丢弃的批次可能缺少完整计时。该指标不含 IRQ 进入前的等待，需同时检查线侧与 ISR 时序。确认最坏实测负载下未覆盖、无歧义丢弃，并测任务栈高水位。现阶段无法保证 128 B 足够。
+
+### 进度与待决事项
+
+| 项目 | 状态与证据 |
+|---|---|
+| 输入链路 | 编译通过。Arm GNU 15.2.Rel1 双板链接成功。主控 Flash 43,812 B、RAM 16,176 B，从控 Flash 36,440 B、RAM 10,904 B。主控 RAM 比基线增加 3,304 B，含任务栈和 IDLE 批次时间记录。 |
+| 主机与静态验证 | Linux CTest 15/15。寄存器模型覆盖拆帧、多帧、积压、正常回卷、复制中覆盖、时间与计数回绕、错误恢复、映射和歧义丢弃。GNU 映像核对 USART2、DMA1_Channel6、TIM2 向量及私有目标符号，旧 RC 解锁入口未链接。[接收回归](tests/host/test_crsf_io.c) |
+| Keil 与真实接收链路 | 待验证。主机模型不执行 RTOS 调度，无法证明 T8L 的 IDLE 分布、IRQ/任务最坏延迟或板上错误恢复。 |
+| 目标消费者 | 待设计。传递机制、最新值与开关边沿保留、输入新鲜度、恢复和解锁判据、参数热更新均等用户确定。原审查的 TIM2 健康判断风险仍存在。 |
+
+## 协作约定 · 按业务逻辑分步设计
 
 2026-12-03，用户明确了 V2 中“模块”的含义。**一个模块就是一次想清楚的一段业务逻辑。** 用户逐步提出要求，和 ChatGPT、Codex 推敲各个场景。获得实施确认后，Codex 在现有工程里按普通 C 代码实现，再把相邻步骤连起来验证。
 
@@ -12,13 +43,13 @@
 2. 对照当前代码，写清正常、异常和恢复时的行为，以及这一步和前后步骤的关系。把已确认的规则与待讨论的问题分开记录。
 3. 用户确认实施范围后，再选具体代码位置，给出差异、测试结果和待上板验证项。
 
-例如，讨论遥控失联时，可以先只决定“哪些帧能刷新最后有效时间”，再讨论“多久算失联”和“恢复后何时允许解锁”。这些问题可以分次设计，沿用原有函数实现。这个例子仅说明讨论方式。**首个业务主题和实施顺序仍待用户确定。**
+例如，讨论遥控失联时，可以先只决定“哪些帧能刷新最后有效时间”，再讨论“多久算失联”和“恢复后何时允许解锁”。这些问题可以分次设计，沿用原有函数实现。这个例子仅说明讨论方式。后续主题和实施顺序由用户确定。
 
 ### 版本与决策记录
 
 - 工作分支为 [freertos-v2](https://github.com/psaalpha/Quadcopter/tree/freertos-v2)，起点为 [d458668](https://github.com/psaalpha/Quadcopter/commit/d458668bfff661a07fa9307606ce826e58814bb4)。
 - Codex 曾提前拆出主控运行入口。用户澄清设计意图后，V2 撤回了该拆分及相关工程清单变更。历史差异和当时的测试记录仍可查阅。[试拆提交](https://github.com/psaalpha/Quadcopter/commit/88b1e24d33635b32df9343485cb776d76e3f75b7) · [当时的交接记录](https://github.com/psaalpha/Quadcopter/blob/c66acd5ab8677b6a24b25a1725ea037b6fd30ae2/CHAT_HANDOFF.md)
-- 恢复后与起点比较，只有本交接文档存在差异。主控任务创建、任务体和 TIM2 中断仍见 [Master_MCU/Core/main.c](Master_MCU/Core/main.c)。健康判定和蓝牙长帧超时仍是审查报告中的待处理问题。
+- 在恢复提交 93e725e 与起点比较时，只有本交接文档存在差异。主控任务创建、任务体和 TIM2 中断仍见 [Master_MCU/Core/main.c](Master_MCU/Core/main.c)。健康判定和蓝牙长帧超时仍是审查报告中的待处理问题。
 
 恢复后重新验证，Arm GNU 15.2.Rel1 双板固件链接通过，Linux 主机回归 15/15 通过。Keil 链接和拆桨台架验证仍待完成。
 

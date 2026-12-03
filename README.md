@@ -1,7 +1,7 @@
 # Quadcopter
 
 双 STM32F103C8T6 四旋翼固件，C、STM32 SPL，支持 GNU ARM 与 Keil ARMCC5。
-当前 `freertos` 分支采用FreeRTOS 静态任务、通知和队列。仓库只维护 `baremetal` 和 `freertos` 两条分支，默认分支为 `freertos`。
+**`freertos-v2` 当前用于 CRSF 输入台架验证。最新遥控目标保存在任务内部，控制侧尚未接入，遥控解锁关闭。** 下文的飞控功能和操作说明以默认分支 `freertos` 为基线。V2 的范围、测试结果和下一步见 [工程交接](CHAT_HANDOFF.md)。
 
 ## 功能
 
