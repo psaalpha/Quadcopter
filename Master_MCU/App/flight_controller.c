@@ -30,7 +30,10 @@ static uint8_t source_initialized,battery_level;
 static uint16_t source_sequence,last_flags,battery_mv;
 static uint16_t motor_compare[4]={500u,500u,500u,500u};
 static uint32_t source_timestamp,last_slave_ms,last_imu_ms,last_imu_retry,last_bench_ms;
-static uint32_t duplicate_packets,calibration_hold_until;
+static uint32_t duplicate_packets;
+#ifndef QUADCOPTER_FREERTOS
+static uint32_t calibration_hold_until;
+#endif
 static uint32_t reset_flags;
 static volatile uint8_t maintenance;
 static float clamp(float x,float low,float high){return x<low?low:x>high?high:x;}
@@ -78,7 +81,12 @@ void flight_controller_init(void)
     if(flash_config_load(0x1001u,image,sizeof(image)))flight_parameters_decode(&parameters,image,sizeof(image));
     flight_safety_init(&safety);navigation_estimator_reset(&navigation);
     board_led_init();mpu6050_init();kalman_init_roll();kalman_init_pitch();
-    crsf_init();slave_link_init();motor_pwm_init();apply_parameters();hold_safe();
+#ifdef QUADCOPTER_FREERTOS
+    crsf_configure_trim(parameters.value[FP_MID], parameters.value[FP_RAIM], parameters.value[FP_PAIM]);
+#else
+    crsf_init();
+#endif
+    slave_link_init();motor_pwm_init();apply_parameters();hold_safe();
 }
 static void apply_targets(void)
 {
@@ -93,6 +101,8 @@ static void apply_targets(void)
     }
     pid_set_base_duty(clamp(duty,0,100));pid_set_roll_target(clamp(rt,-30,30));pid_set_pitch_target(clamp(pt,-30,30));
 }
+/* V2 input-only stage: no target consumer or RC arm transition yet. */
+#ifndef QUADCOPTER_FREERTOS
 static void service_rc(void)
 {
     uint8_t arm,preflight;
@@ -118,6 +128,7 @@ static void service_rc(void)
     if(!nav_requested || throttle<BOARD_NAV_MIN_THROTTLE_PERCENT || bench_enabled)stop_navigation();
     apply_targets();
 }
+#endif
 static void run_imu(void)
 {
     uint8_t status;last_imu_ms=system_time_ms;
@@ -218,7 +229,9 @@ void flight_controller_step(void)
     if(flight_safety_check_timeout(&safety,system_time_ms,BOARD_RC_FAILSAFE_TIMEOUT_MS)) {
         bench_enabled=servo=calibration_switch=0u;hold_safe();
     }
+#ifndef QUADCOPTER_FREERTOS
     if(app_scheduler_take(APP_TASK_RC_SERVICE))service_rc();
+#endif
     if(app_scheduler_take(APP_TASK_IMU_UPDATE))run_imu();
     if(app_scheduler_take(APP_TASK_ANGLE_CONTROL))run_angle();
     slave_link_process();refresh_slave();

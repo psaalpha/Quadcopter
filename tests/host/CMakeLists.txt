@@ -15,9 +15,8 @@ endif()
 add_test(NAME task_health COMMAND task_health_test)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    add_executable(crsf_io_test test_crsf_io.c fakes/serial/registers.c
-        ../../Shared/Drivers/dma_rx.c ../../Master_MCU/Drivers/Communication/crsf.c)
-    target_include_directories(crsf_io_test PRIVATE fakes/serial ../../Shared/Drivers
+    add_executable(crsf_io_test test_crsf_io.c fakes/serial/registers.c)
+    target_include_directories(crsf_io_test PRIVATE fakes/serial ../../Master_MCU/BSP
         ../../Master_MCU/Drivers/Communication)
     target_compile_options(crsf_io_test PRIVATE -Wall -Wextra -Werror -pedantic
         -UNDEBUG -Wno-pointer-to-int-cast -fno-pie)

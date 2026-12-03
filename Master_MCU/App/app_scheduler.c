@@ -5,7 +5,10 @@ static periodic_tasks_t tasks;
 void app_scheduler_init(void)
 {
     static const uint32_t periods[APP_TASK_COUNT] = {
-        BOARD_IMU_TASK_PERIOD_MS, BOARD_RC_TASK_PERIOD_MS,
+        BOARD_IMU_TASK_PERIOD_MS,
+#ifndef QUADCOPTER_FREERTOS
+        BOARD_RC_TASK_PERIOD_MS,
+#endif
         BOARD_ANGLE_TASK_PERIOD_MS, BOARD_TELEMETRY_TASK_PERIOD_MS
     };
     uint32_t mask = __get_PRIMASK();

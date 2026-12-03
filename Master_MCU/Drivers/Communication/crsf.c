@@ -10,23 +10,63 @@
   */
 
 #include "crsf.h"
-#include "dma_rx.h"
-#include "event_notify.h"
+#include "board_config.h"
 #include <string.h>
+#ifdef QUADCOPTER_FREERTOS
+#include "rtos_support.h"
+#endif
 
-/* 协议和串口配置常量 */
-#define CRSF_BAUDRATE   420000u
+#define CRSF_BAUDRATE 420000u
+#define UART_ERRORS (USART_FLAG_ORE | USART_FLAG_FE | USART_FLAG_NE | USART_FLAG_PE)
+extern volatile uint32_t system_time_ms;
 
-/* 遥控通道输出，单位映射到 1000~2000us */
-int16_t rc_channels[16] = {0};
-volatile uint8_t crsf_frame_received = 0;
-volatile uint32_t crsf_valid_frame_count = 0;
-volatile uint32_t crsf_crc_error_count = 0;
+typedef struct {
+    float roll_deg, pitch_deg;
+    int16_t yaw_dps_x10;
+    uint8_t throttle_percent, servo, mag_calibrate, navigation, arm;
+    uint8_t valid;
+    uint32_t valid_frame_ms, sequence;
+} crsf_target_t;
 
-/* DMA 环形接收缓冲 */
-static uint8_t  crsf_dma_buf[CRSF_DMA_BUF_SIZE] __attribute__((aligned(4)));
-static dma_rx_t crsf_rx;
-static volatile uint8_t crsf_hardware_error;
+/* Only CRSF_Task writes a target. Volatile keeps it visible in Watch; there is
+ * no cross-task read contract. An ARM switch request is not permission to arm. */
+static volatile crsf_target_t latest_target;
+static float mid_trim, roll_trim, pitch_trim;
+#ifdef QUADCOPTER_FREERTOS
+static int16_t rc_channels[16];
+static volatile uint32_t crsf_crc_error_count;
+static TaskHandle_t crsf_handle;
+static StaticTask_t crsf_cb;
+static StackType_t crsf_stack[512];
+#else
+int16_t rc_channels[16];
+volatile uint8_t crsf_frame_received;
+volatile uint32_t crsf_valid_frame_count, crsf_crc_error_count;
+#endif
+
+static volatile uint8_t crsf_dma_buf[CRSF_DMA_BUF_SIZE];
+/* At most 128 nonempty IDLE spans fit in 128 unread bytes. Index by the
+ * first byte of each span to retain its timestamp even if notifications pile up. */
+typedef struct {
+    uint32_t ms, cycles;
+    uint8_t length;
+} idle_span_t;
+static volatile idle_span_t spans[CRSF_DMA_BUF_SIZE];
+static volatile uint32_t write_total, last_write_pos, rx_epoch; /* ISR */
+static uint32_t read_total, read_epoch;                       /* task */
+static volatile uint32_t rx_overruns, hardware_errors, ambiguous_samples;
+static volatile uint32_t max_idle_delta, max_backlog, uncertain_reads;
+static volatile uint32_t max_service_delay_cycles, max_copy_delay_cycles;
+static uint32_t span_ms;
+
+static uint32_t cycle_count(void)
+{
+#ifdef QUADCOPTER_FREERTOS
+    return *(volatile uint32_t *)0xE0001004u; /* DWT enabled by control TIM2 startup */
+#else
+    return 0u;
+#endif
+}
 
 /* CRSF 帧解析状态 */
 static uint8_t  crsf_frame_buf[CRSF_MAX_FRAME_LEN + 4]; /* sync + len + type + payload + crc */
@@ -41,15 +81,16 @@ static void crsf_dma_config(void);
 static void crsf_parse_frame(const uint8_t *frame, uint8_t len);
 static void crsf_unpack_rc(const uint8_t *payload);
 static void crsf_feed_byte(uint8_t byte);
-static void crsf_read_dma_buffer(void);
 static uint8_t crsf_crc8_dvb_s2(const uint8_t *data, uint8_t len);
 
 /* 初始化 CRSF 接收链路。 */
-void crsf_init(void)
+static void start_receiver(void)
 {
     memset(rc_channels, 0, sizeof(rc_channels));
+#ifndef QUADCOPTER_FREERTOS
     crsf_frame_received = 0;
     crsf_valid_frame_count = 0;
+#endif
     crsf_crc_error_count = 0;
 
     /* 安全默认值：横滚/俯仰/偏航居中，油门最低。 */
@@ -61,6 +102,7 @@ void crsf_init(void)
     crsf_gpio_config();
     crsf_usart_config();
     crsf_dma_config();
+    USART_Cmd(USART2, ENABLE);
 }
 
 /* GPIO 配置：PA2=USART2_TX，PA3=USART2_RX。 */
@@ -101,7 +143,6 @@ static void crsf_usart_config(void)
     /* USART2_RX 使用 DMA1_Channel6 接收。 */
     USART_DMACmd(USART2, USART_DMAReq_Rx, ENABLE);
 
-    USART_Cmd(USART2, ENABLE);
 }
 
 /* DMA1_Channel6 配置为环形接收。 */
@@ -127,10 +168,8 @@ static void crsf_dma_config(void)
     dma_config.DMA_M2M                = DMA_M2M_Disable;
     DMA_Init(DMA1_Channel6, &dma_config);
 
-    dma_rx_init(&crsf_rx, DMA1_Channel6, crsf_dma_buf, CRSF_DMA_BUF_SIZE,
-                DMA1_FLAG_HT6, DMA1_FLAG_TC6);
-    crsf_hardware_error = 0u;
-    DMA_ITConfig(DMA1_Channel6, DMA_IT_HT | DMA_IT_TC | DMA_IT_TE, ENABLE);
+    DMA_ClearFlag(DMA1_FLAG_GL6);
+    DMA_ITConfig(DMA1_Channel6, DMA_IT_TE, ENABLE);
     irq.NVIC_IRQChannel = DMA1_Channel6_IRQn;
     irq.NVIC_IRQChannelPreemptionPriority = 7u;
     irq.NVIC_IRQChannelSubPriority = 0u;
@@ -143,64 +182,221 @@ static void crsf_dma_config(void)
     DMA_Cmd(DMA1_Channel6, ENABLE);
 }
 
-/* 主循环周期调用：从 DMA 环形缓冲取出新字节并喂给帧状态机。 */
-void crsf_process(void)
+static void reset_parser(void)
 {
-    crsf_read_dma_buffer();
+    crsf_in_frame = 0u;
+    crsf_frame_ofs = 0u;
+    crsf_expected_len = 0u;
 }
 
-/* 420000 baud满线约42字节/ms。512B覆盖约12.2ms；每5ms最多读取256B。
- * HT/TC计数完整绕圈，IDLE只是唤醒，不视为一帧；任务积压时丢弃不确定字节。
- * PRIMASK短临界区仍必须短于一整圈，DMA本身不会因为关中断而停止。
- */
-static void crsf_read_dma_buffer(void)
+/* DMA keeps running under PRIMASK. No HT/TC IRQs: inspect the sticky
+ * flags without clearing them in the task. Both flags can conceal whole
+ * additional laps. Reject that ambiguity, even for a possible short burst. */
+static uint8_t sample_progress(uint32_t *delta, uint32_t *flags)
 {
-    uint8_t bytes[256];
-    uint8_t dropped;
-    uint16_t i, count;
-    uint32_t mask = __get_PRIMASK();
-    uint8_t error;
-    __disable_irq();
-    error = crsf_hardware_error;
-    crsf_hardware_error = 0u;
-    __set_PRIMASK(mask);
-    if (error != 0u) {
-        DMA_Cmd(DMA1_Channel6, DISABLE);
-        DMA_ClearFlag(DMA1_FLAG_GL6);
-        DMA_SetCurrDataCounter(DMA1_Channel6, CRSF_DMA_BUF_SIZE);
-        dma_rx_init(&crsf_rx, DMA1_Channel6, crsf_dma_buf, CRSF_DMA_BUF_SIZE,
-                    DMA1_FLAG_HT6, DMA1_FLAG_TC6);
-        crsf_in_frame = 0u;
-        crsf_frame_ofs = 0u;
-        DMA_Cmd(DMA1_Channel6, ENABLE);
-        return; /* 故障字节绝不被当作低油门有效帧 */
-    }
-    count = dma_rx_read(&crsf_rx, bytes, sizeof(bytes), &dropped);
-    if (dropped != 0u) { crsf_in_frame = 0u; crsf_frame_ofs = 0u; }
-    for (i = 0u; i < count; ++i) crsf_feed_byte(bytes[i]);
+    uint32_t pos = (CRSF_DMA_BUF_SIZE - DMA_GetCurrDataCounter(DMA1_Channel6))
+                   % CRSF_DMA_BUF_SIZE;
+    uint32_t half = CRSF_DMA_BUF_SIZE / 2u;
+    uint32_t expected = 0u;
+    *delta = (pos + CRSF_DMA_BUF_SIZE - last_write_pos) % CRSF_DMA_BUF_SIZE;
+    *flags = 0u;
+    if (DMA_GetFlagStatus(DMA1_FLAG_HT6) != RESET) *flags |= DMA1_FLAG_HT6;
+    if (DMA_GetFlagStatus(DMA1_FLAG_TC6) != RESET) *flags |= DMA1_FLAG_TC6;
+    if (last_write_pos % half + *delta >= CRSF_DMA_BUF_SIZE) return 0u;
+    if (last_write_pos % half + *delta >= half)
+        expected = last_write_pos < half ? DMA1_FLAG_HT6 : DMA1_FLAG_TC6;
+    return *flags == expected;
 }
-uint32_t crsf_get_rx_overruns(void) { return crsf_rx.overruns; }
+
+/* Only the ISR starts a new producer epoch. The consumer resets its own
+ * cursor and any partial frame when it next observes the epoch change. */
+static void restart_rx_from_isr(void)
+{
+    DMA_Cmd(DMA1_Channel6, DISABLE);
+    DMA_ClearFlag(DMA1_FLAG_GL6);
+    DMA_SetCurrDataCounter(DMA1_Channel6, CRSF_DMA_BUF_SIZE);
+    last_write_pos = 0u;
+    write_total = 0u;
+    rx_epoch++;
+    DMA_Cmd(DMA1_Channel6, ENABLE);
+}
+
+static void notify_crsf_from_isr(void)
+{
+#ifdef QUADCOPTER_FREERTOS
+    BaseType_t woken = pdFALSE;
+    vTaskNotifyGiveFromISR(crsf_handle, &woken);
+    portYIELD_FROM_ISR(woken);
+#endif
+}
+
 void DMA1_Channel6_IRQHandler(void)
 {
-    if (DMA_GetFlagStatus(DMA1_FLAG_TE6) != RESET) {
-        DMA_ClearFlag(DMA1_FLAG_TE6);
-        crsf_hardware_error = 1u;
-    }
-    dma_rx_on_dma_interrupt(&crsf_rx);
-    rtos_notify_service_from_isr(RTOS_EVENT_IO);
+    if (DMA_GetFlagStatus(DMA1_FLAG_TE6) == RESET) return;
+    hardware_errors++;
+    restart_rx_from_isr();
+    notify_crsf_from_isr();
 }
+
 void USART2_IRQHandler(void)
 {
+    uint32_t entered = cycle_count();
+    uint32_t idle_ms = system_time_ms;
     uint32_t status = USART2->SR;
-    if ((status & (USART_FLAG_IDLE | USART_FLAG_ORE | USART_FLAG_FE |
-                   USART_FLAG_NE | USART_FLAG_PE)) != 0u) {
-        volatile uint32_t clear = USART2->DR;
-        (void)clear;
-        if ((status & (USART_FLAG_ORE | USART_FLAG_FE | USART_FLAG_NE | USART_FLAG_PE)) != 0u)
-            crsf_hardware_error = 1u;
-        dma_rx_notify_from_isr(&crsf_rx);
+    uint32_t delta, flags;
+    if (!(status & (USART_FLAG_IDLE | UART_ERRORS))) return;
+    (void)USART2->DR; /* F1: SR then DR clears IDLE and UART errors. */
+    if ((status & UART_ERRORS) || DMA_GetFlagStatus(DMA1_FLAG_TE6) != RESET) {
+        hardware_errors++;
+        restart_rx_from_isr();
+    } else if (!sample_progress(&delta, &flags)) {
+        ambiguous_samples++;
+        restart_rx_from_isr();
+    } else {
+        if (flags) DMA_ClearFlag(flags);
+        if (!delta) return;
+        spans[last_write_pos].cycles = entered;
+        spans[last_write_pos].ms = idle_ms;
+        spans[last_write_pos].length = (uint8_t)delta;
+        if (delta > max_idle_delta) max_idle_delta = delta;
+        write_total += delta;
+        last_write_pos = write_total % CRSF_DMA_BUF_SIZE;
     }
-    rtos_notify_service_from_isr(RTOS_EVENT_IO);
+    notify_crsf_from_isr();
+}
+
+/* Called with IRQs masked so ISR metadata and the live DMA position refer
+ * to the same epoch. Exactly 128 unread bytes still fit. */
+static uint8_t unread_intact(void)
+{
+    uint32_t delta, flags, backlog = write_total - read_total;
+    if (backlog > max_backlog) max_backlog = backlog;
+    if (backlog > CRSF_DMA_BUF_SIZE) {
+        rx_overruns++;
+        return 0u;
+    }
+    if (!sample_progress(&delta, &flags)) {
+        uncertain_reads++;
+        return 0u;
+    }
+    if (delta > CRSF_DMA_BUF_SIZE - backlog) {
+        rx_overruns++;
+        return 0u;
+    }
+    return DMA_GetFlagStatus(DMA1_FLAG_TE6) == RESET && !(USART2->SR & UART_ERRORS);
+}
+
+static void consume_span(void)
+{
+    uint8_t bytes[CRSF_DMA_BUF_SIZE];
+    idle_span_t span;
+    uint32_t i, delay, mask = __get_PRIMASK();
+    __disable_irq();
+    if (rx_epoch != read_epoch) {
+        read_epoch = rx_epoch;
+        read_total = 0u;
+        reset_parser();
+    }
+    if (write_total == read_total) {
+        __set_PRIMASK(mask);
+        return;
+    }
+    if (!unread_intact()) {
+        read_total = write_total;
+        reset_parser();
+        __set_PRIMASK(mask);
+        return;
+    }
+    span = spans[read_total % CRSF_DMA_BUF_SIZE];
+    delay = cycle_count() - span.cycles;
+    if (delay > max_service_delay_cycles) max_service_delay_cycles = delay;
+    __set_PRIMASK(mask);
+
+    for (i = 0u; i < span.length; ++i)
+        bytes[i] = crsf_dma_buf[(read_total + i) % CRSF_DMA_BUF_SIZE];
+
+    __disable_irq();
+    if (read_epoch != rx_epoch || !unread_intact()) {
+        if (read_epoch == rx_epoch) read_total = write_total;
+        reset_parser();
+        __set_PRIMASK(mask);
+        return;
+    }
+    read_total += span.length;
+    delay = cycle_count() - span.cycles;
+    __set_PRIMASK(mask);
+    if (delay > max_copy_delay_cycles) max_copy_delay_cycles = delay;
+    span_ms = span.ms;
+    for (i = 0u; i < span.length; ++i) crsf_feed_byte(bytes[i]);
+}
+
+#ifdef QUADCOPTER_FREERTOS
+void crsf_configure_trim(float mid, float roll_deg, float pitch_deg)
+{
+    mid_trim = mid;
+    roll_trim = roll_deg;
+    pitch_trim = pitch_deg;
+}
+
+static void CRSF_Task(void *argument)
+{
+    (void)argument;
+    start_receiver(); /* The handle and scheduler are ready before IRQ enable. */
+    for (;;) {
+        /* One count per span or reset. Stale counts after a drop are harmless. */
+        if (ulTaskNotifyTake(pdFALSE, portMAX_DELAY) != 0u) consume_span();
+    }
+}
+
+void crsf_create_task(void)
+{
+    crsf_handle = xTaskCreateStatic(CRSF_Task, "CRSF", 512u, NULL, 4u, crsf_stack, &crsf_cb);
+    configASSERT(crsf_handle != NULL);
+}
+#else
+void crsf_init(void) { start_receiver(); }
+void crsf_process(void) { consume_span(); }
+uint32_t crsf_get_rx_overruns(void) { return rx_overruns; }
+#endif
+
+static float limit(float value, float low, float high)
+{
+    return value < low ? low : value > high ? high : value;
+}
+
+static float stick_angle(int16_t pulse, float trim)
+{
+    int16_t command = (int16_t)limit((pulse - 1500.0f - mid_trim) / 5.0f, -100, 100);
+    return limit(command * 0.1f + trim, -30, 30);
+}
+
+static void update_target(void)
+{
+    crsf_target_t target = {0};
+    int16_t arm = rc_channels[BOARD_RC_CHANNEL_ARM];
+    uint32_t mask;
+    target.roll_deg = stick_angle(rc_channels[BOARD_RC_CHANNEL_ROLL], roll_trim);
+    target.pitch_deg = stick_angle(rc_channels[BOARD_RC_CHANNEL_PITCH], pitch_trim);
+    target.yaw_dps_x10 = (int16_t)limit((rc_channels[BOARD_RC_CHANNEL_YAW] - 1500) * 1.8f, -900, 900);
+    target.throttle_percent = (uint8_t)((rc_channels[BOARD_RC_CHANNEL_THROTTLE] - 1000) / 10);
+    target.servo = rc_channels[BOARD_RC_CHANNEL_SERVO] > 1500;
+    target.mag_calibrate = rc_channels[BOARD_RC_CHANNEL_MAG] > 1500;
+    target.navigation = rc_channels[BOARD_RC_CHANNEL_NAV_MODE] > 1500;
+    target.arm = arm > 1700 ? 1u : arm < 1300 ? 0u : 2u;
+    target.valid_frame_ms = span_ms; /* IDLE that included the CRC byte */
+    target.sequence = latest_target.sequence + 1u;
+    target.valid = 1u;
+    mask = __get_PRIMASK();
+    __disable_irq();
+    if (read_epoch == rx_epoch && DMA_GetFlagStatus(DMA1_FLAG_TE6) == RESET &&
+        !(USART2->SR & UART_ERRORS)) {
+        latest_target = target;
+#ifndef QUADCOPTER_FREERTOS
+        crsf_valid_frame_count++;
+        crsf_frame_received = 1u;
+#endif
+    }
+    __set_PRIMASK(mask);
 }
 
 /* 单字节喂入 CRSF 帧状态机：SYNC -> LEN -> TYPE/PAYLOAD/CRC。 */
@@ -276,8 +472,7 @@ static void crsf_parse_frame(const uint8_t *frame, uint8_t len)
             len == (CRSF_RC_CHANNELS_PAYLOAD + 4u))
         {
             crsf_unpack_rc(&frame[3]);
-            crsf_valid_frame_count++;
-            crsf_frame_received = 1;
+            update_target();
         }
         break;
 

@@ -6,6 +6,7 @@
 #include "millisecond_clock.h"
 #include "bluetooth_serial.h"
 #include "watchdog.h"
+#include "crsf.h"
 #include "task_health.h"
 #include <string.h>
 #ifdef QUADCOPTER_FREERTOS
@@ -142,6 +143,7 @@ int main(void)
     configASSERT(command_queue && response_queue && telemetry_queue);
     control_handle=xTaskCreateStatic(control_task,"control",1024u,NULL,5u,control_stack,&control_cb);
     configASSERT(control_handle && xTaskCreateStatic(background_task,"bluetooth",640u,NULL,2u,background_stack,&background_cb));
+    crsf_create_task();
     vTaskStartScheduler();rtos_fault_stop();
 #else
     {
