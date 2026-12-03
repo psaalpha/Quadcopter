@@ -35,7 +35,7 @@ AngleOutput angle_step(AngleState *state, const RC_Command *rc,
     out.roll_rate_target_dps = ROLL_KP * (roll - limit_angle(imu->roll_deg));
     out.pitch_rate_target_dps = PITCH_KP * (pitch - limit_angle(imu->pitch_deg));
     out.yaw_rate_target_dps = YAW_KP * yaw_error;
-    out.base_duty_percent = rc->throttle_percent > 100 ? 100 : rc->throttle_percent;
+    out.base_duty_percent = rc->throttle_percent;
     out.valid = 1;
     return out;
 }
