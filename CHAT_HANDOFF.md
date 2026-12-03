@@ -1,6 +1,35 @@
 # STM32 双 MCU 四轴飞控 · ChatGPT 与 Codex 工程交接
 
-**交接日期：2026-12-03。当前阶段：第一阶段源码审查已完成，第二阶段整理文档。下一步由用户与 ChatGPT 共同复核 [CODEX_AUDIT_REPORT.md](CODEX_AUDIT_REPORT.md)。第一项工程实践尚未确定，尚未批准任何业务代码修改。**
+## 当前进度 · FreeRTOS V2 基础搭建
+
+2026-12-03，用户授权创建独立分支并搭建最基本的模块入口。具体业务设计由用户逐项确定。本轮完成主控启动与运行入口的拆分，状态为 **编译通过，硬件验证待做**。历史审查中列出的健康判定和蓝牙长帧超时问题仍待处理。
+
+| 版本 | 用途 |
+|---|---|
+| [freertos-v2](https://github.com/psaalpha/Quadcopter/tree/freertos-v2) | 后续模块设计和集成的工作分支 |
+| [d458668](https://github.com/psaalpha/Quadcopter/commit/d458668bfff661a07fa9307606ce826e58814bb4) | V2 起点，包含第一阶段报告和交接文档 |
+| [88b1e24](https://github.com/psaalpha/Quadcopter/commit/88b1e24d33635b32df9343485cb776d76e3f75b7) | 本轮验证的源码版本及完整差异 |
+
+### 第一个模块如何接上
+
+1. [主控 Core/main.c](Master_MCU/Core/main.c) 的 `main()` 完成时钟、外设、业务状态初始化和复位标志处理，最后调用一次 `master_runtime_start()`。
+2. [App/master_runtime.h](Master_MCU/App/master_runtime.h) 只公开这个启动函数。正常运行时调用方不会继续执行。队列、任务句柄和进度变量由 [App/master_runtime.c](Master_MCU/App/master_runtime.c) 管理。蓝牙任务的创建移出断言，断言只检查创建结果。
+3. `control_task()` 开始运行后启动 TIM2。把 `TIM2_IRQHandler()` 与任务一起迁移，是为了让停滞检查用到的进度变量继续保持文件私有。现有控制流程仍由 [flight_controller_step()](Master_MCU/App/flight_controller.c) 顺序调度。从控已有 [slave_rtos_start()](Slave_MCU/App/slave_rtos.c)。
+
+后续每设计一块，先写清它接收什么、产出什么、谁可以修改状态、何时调用、输入无效时如何处理，以及怎样单独验证。一个模块可以是同一任务调用的一组函数。是否独立建任务，取决于调度和阻塞需求。
+
+### 本轮验证
+
+| 检查 | 结果 |
+|---|---|
+| 拆分前后，Arm GNU Toolchain 15.2.Rel1，`tools/build_gcc.py` | 双板均链接成功。主控 Flash 45,364 → 45,380 B，RAM 12,872 B。从控 Flash 36,440 B，RAM 10,904 B，BIN 的 SHA-256 前后一致。 |
+| WSL Ubuntu 24.04，CMake Release，CTest | 拆分前后各 15/15 通过。主机测试不执行板上 RTOS 调度。 |
+| 静态与链接检查 | 工程清单、FreeRTOS 集成检查通过。与基线对照主控初始化顺序、任务体和 TIM2 ISR。核对两板 BIN 的 TIM2 向量均指向对应 ELF 中的强符号。 |
+| 待验证 | Keil 实际链接和双板上电。拆桨台架上核对启动锁定、两任务启动、TIM2 计时、IMU 周期、蓝牙及主从通信、失联安全输出和恢复锁定。 |
+
+## 历史背景与审查记录
+
+以下第 1–6 节保留第一、二阶段的决策和基线。原报告中的主控任务和 TIM2 行号指向旧版 `Core/main.c`。阅读 V2 时请在 `App/master_runtime.c` 查找同名函数。具体业务模块的实施顺序仍待用户决定。
 
 ## 1. 从哪里开始
 
