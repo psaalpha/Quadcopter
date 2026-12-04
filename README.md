@@ -1,6 +1,6 @@
 # FreeRTOS V2 · STM32F103C8 遥控、姿态与串级控制
 
-CRSF 和 IMU 分别发布最新输入。100 Hz 外环发布三轴目标角速度及基础油门。IMU 发布后唤醒标称 500 Hz 的角速度内环，结果只供调试观察。输入过期处理、混控和执行器输出尚未接入。
+CRSF 和 IMU 分别发布最新输入。100 Hz 外环发布目标角速度和基础油门。标称 500 Hz 的内环由 IMU 唤醒，直接调用[混控](Master_MCU/Control/mixer.c)计算四路电机指令，仅供调试观察。输入过期处理和执行器输出尚未接入。
 
 - [角速度内环](Master_MCU/Control/rate_control.c)
 

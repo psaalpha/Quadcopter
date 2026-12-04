@@ -14,7 +14,8 @@ add_executable(angle_control_test test_angle_control.c ../../Master_MCU/Control/
 add_executable(yaw_estimator_test test_yaw_estimator.c ../../Master_MCU/Control/attitude_estimator.c
     ../../Master_MCU/Control/kalman_filter.c)
 add_executable(rate_control_test test_rate_control.c ../../Master_MCU/Control/rate_control.c)
-foreach(target rate_control_test angle_control_test yaw_estimator_test)
+add_executable(mixer_test test_mixer.c ../../Master_MCU/Control/mixer.c)
+foreach(target mixer_test rate_control_test angle_control_test yaw_estimator_test)
     target_include_directories(${target} PRIVATE fakes/serial ../../Master_MCU/BSP
         ../../Master_MCU/Control ../../Master_MCU/Drivers/Communication ../../Master_MCU/Drivers/Sensors)
     target_compile_options(${target} PRIVATE -Wall -Wextra -Werror -pedantic -UNDEBUG)

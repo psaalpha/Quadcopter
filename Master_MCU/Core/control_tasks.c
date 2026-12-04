@@ -1,5 +1,5 @@
 #include "rtos_support.h"
-#include "rate_control.h"
+#include "mixer.h"
 #include "attitude_estimator.h"
 #include "kalman_filter.h"
 #include "mpu6050.h"
@@ -21,6 +21,7 @@ static uint8_t target_storage[sizeof(AngleOutput)];
 
 /* Watch only. No downstream interface or actuation. */
 static volatile RateOutput latest_rate;
+static volatile MotorCommand latest_motors;
 static volatile uint32_t rate_missed_samples;
 static volatile uint32_t imu_coalesced, angle_coalesced, imu_read_errors;
 
@@ -133,6 +134,7 @@ static void RateControlTask(void *argument)
             xQueuePeek(attitude_queue, &imu, 0) != pdPASS) continue;
         if (rate_step(&state, &target, &imu, &output)) {
             latest_rate = output;
+            latest_motors = mix_step(&output);
             rate_missed_samples = state.missed_samples;
         }
     }

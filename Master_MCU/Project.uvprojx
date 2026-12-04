@@ -652,6 +652,16 @@
               <FileType>5</FileType>
               <FilePath>Control\rate_control.h</FilePath>
             </File>
+            <File>
+              <FileName>mixer.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>Control\mixer.c</FilePath>
+            </File>
+            <File>
+              <FileName>mixer.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>Control\mixer.h</FilePath>
+            </File>
           </Files>
         </Group>
       </Groups>
