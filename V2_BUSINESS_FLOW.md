@@ -11,24 +11,35 @@
 ```mermaid
 flowchart TB
     D["USART2 · DMA 环形缓冲"] -->|字节| C["CRSF_Task · 优先级 4"]
-    U["串口 IDLE 或接收异常"] -. 通知 .-> C
-    T3["TIM3 · 500 Hz"] -. 通知 .-> I["IMU_Task · 优先级 7"]
+    U["串口 IDLE 或接收异常"] -. FromISR .-> C
+    T3["TIM3 · 500 Hz"] -. FromISR .-> I["IMU_Task · 优先级 7"]
     M["MPU6050"] -->|原始测量| I
-    C --> R[("RC_Command")]
-    I --> S[("AttitudeSnapshot")]
-    R -->|摇杆与油门| A["AngleControlTask · 优先级 5"]
-    S -->|姿态角| A
-    T2["TIM2 · 100 Hz"] -. 通知 .-> A
-    A --> G[("AngleOutput")]
-    G -->|目标角速度与油门| B["RateControlTask · 优先级 6<br/>PID → 混控 → 写 CCR"]
-    S -->|实测角速度| B
-    I -. 发布后通知 .-> B
+    C -->|Overwrite| R[("RC_Command")]
+    I -->|Overwrite| S[("AttitudeSnapshot")]
+    R -->|Peek · 摇杆与油门| A["AngleControlTask · 优先级 5"]
+    S -->|Peek · 姿态角| A
+    T2["TIM2 · 100 Hz"] -. FromISR .-> A
+    A -->|Overwrite| G[("AngleOutput")]
+    G -->|Peek · 目标角速度与油门| B["RateControlTask · 优先级 6<br/>PID → 混控 → 写 CCR"]
+    S -->|Peek · 实测角速度| B
+    I -. xTaskNotifyGive .-> B
     B --> H["TIM4 · 50 Hz<br/>默认无引脚脉冲"]
     classDef task fill:#dbeafe,color:#172554,stroke:#2563eb
     classDef box fill:#ccfbf1,color:#134e4a,stroke:#0f766e
     class C,I,A,B task
     class R,S,G box
 ```
+
+### 箭头对应哪些代码
+
+| 图中标记 | 实际调用 | 作用 |
+|---|---|---|
+| FromISR | `vTaskNotifyGiveFromISR(handle, &wake)` → `portYIELD_FROM_ISR(wake)` | 通知计数加一，必要时请求中断退出后切换任务 |
+| xTaskNotifyGive | `xTaskNotifyGive(rate_handle)` | IMU 先发布快照，再通知内环。正常情况下 IMU 阻塞后内环才运行 |
+| Overwrite | `xQueueOverwrite(queue, &snapshot)` | 按结构体大小复制，替换旧快照 |
+| Peek | `xQueuePeek(queue, &local, 0)` | 立即返回。成功时复制到任务局部变量，不删除邮箱数据 |
+
+**通知怎么取？** 四个任务都调用 `ulTaskNotifyTake(..., portMAX_DELAY)`。CRSF 用 `pdFALSE`，每次减一，按序处理一段接收数据。其余三个用 `pdTRUE`，一次清空累计计数，只执行一次。内环用 IMU 序号判断重复和跳号。
 
 ### 任务之间传什么
 
@@ -40,13 +51,15 @@ flowchart TB
 
 生产者用 `xQueueOverwrite` 整份覆盖。消费者用 `xQueuePeek(..., 0)` 读取，数据仍留在邮箱。两次 Peek 各自一致，但两份输入未必来自同一时刻。通知只唤醒任务，不携带快照。
 
+三个邮箱都用 `xQueueCreateStatic(1, sizeof(快照类型), ...)` 创建。[内核写入](Platform/FreeRTOS/Kernel/queue.c#L961)和[读取](Platform/FreeRTOS/Kernel/queue.c#L1904)在临界区内复制，应用层无需再加 Mutex。两个文件中的 `rc_queue` 保存同一个句柄。调试副本上的 `volatile` 不提供结构体一致性保证。
+
 **内环由 IMU 唤醒。** 外环更新目标不会唤醒内环。两环同时就绪时，内环先运行，可能用上一份目标。通常一份目标供约五次内环计算，实际次数未测。
 
 ## 2 · 启动与静态资源
 
 ```mermaid
 flowchart TD
-    A["SystemInit → main<br/>核对 72 MHz · NVIC 分组 4 · 开启 DWT"] --> B["创建 RC 邮箱和 CRSF 任务"]
+    A["SystemInit → main<br/>核对 72 MHz · NVIC 分组 4 · 开启 DWT"] --> B["xQueueCreateStatic + xTaskCreateStatic<br/>创建 RC 邮箱和 CRSF 任务"]
     B --> C["创建姿态、目标邮箱<br/>创建内环、IMU、外环任务"]
     C --> D["启动调度器 · 内核创建 Idle"]
     D --> I["IMU 初始化传感器和滤波器<br/>核对时钟并启动 TIM3、TIM2"]
@@ -57,7 +70,7 @@ flowchart TD
 
 分支表示各任务自己的入口。所有句柄在启用相关中断前建立。任务栈、TCB 与邮箱均静态分配，FreeRTOS 动态分配关闭。Tick 为 1 ms。栈深度按 4 B 元素计，IMU 与 CRSF 各 512，内环与外环各 384，Idle 为 128。
 
-TIM3、TIM2、USART2/DMA 的中断优先级分别为 5、6、7，满足 FromISR 数值下限 5。**中断优先级数字越小越高。** 时钟或句柄断言失败进入故障停机入口，已启用栈溢出检查。
+TIM3、TIM2、USART2/DMA 的中断优先级分别为 5、6、7，满足 FromISR 数值下限 5。**中断优先级数字越小越高。** 时钟或句柄断言失败进入故障停机入口，已启用栈溢出检查。`configASSERT` 失败或 `vApplicationStackOverflowHook()` 触发时，[`rtos_fault_stop()`](Platform/FreeRTOS/Config/rtos_support.c#L3-L14) 关中断并停留在循环中，不会主动关闭 TIM4。
 
 源码入口 · [main](Master_MCU/Core/main.c) · [任务与 ISR](Master_MCU/Core/control_tasks.c) · [FreeRTOS 配置](Platform/FreeRTOS/Config/FreeRTOSConfig.h)
 
@@ -67,17 +80,36 @@ TIM3、TIM2、USART2/DMA 的中断优先级分别为 5、6、7，满足 FromISR 
 flowchart TD
     A["USART2 PA3 · 420000 · 8N1<br/>DMA1 CH6 循环写入 128 B"] --> B{"ISR 检查接收状态"}
     B -->|IDLE 且有新增字节| C["采样 CNDTR · 更新累计写入量"]
-    B -->|硬件错误或进度不可信| E["重启接收 · 更新接收批次"]
-    C -. 通知 .-> T["CRSF_Task 逐次领取通知"]
-    E -. 通知 .-> T
+    B -->|硬件错误或进度不可信| E["restart_rx_from_isr<br/>复位 DMA 和写游标 · rx_epoch 加一"]
+    C -. FromISR .-> T["CRSF_Task · ulTaskNotifyTake(pdFALSE)<br/>consume_span 处理一段"]
+    E -. FromISR .-> T
     T --> L["批次变化先复位解析器<br/>有数据则有界复制，前后检查覆盖"]
     L -->|数据不可信| X["丢弃并复位解析器"]
     L -->|数据完整| F["逐字节组帧 · 校验长度、类型、CRC"]
     F -->|完整有效 RC 帧| P["解包 16 通道 · 映射摇杆和开关"]
-    P -->|批次及硬件状态仍有效| Q[("覆盖 RC 邮箱")]
+    P -->|批次及硬件状态仍有效| Q[("xQueueOverwrite · rc_queue")]
 ```
 
 无新增数据时不发正常通知。无效帧不刷新有效帧时间。时间取包含 CRC 字节的 IDLE 记录。CH5–8 保留开关映射，尚无动作消费者。
+
+### DMA 一直在写，CPU 怎么确认复制有效？
+
+```mermaid
+flowchart TD
+    A["保存 PRIMASK · 关中断<br/>批次变化则重置读游标和解析器"] --> B{"有未读字节？"}
+    B -->|否| W["恢复 PRIMASK · 返回"]
+    B -->|是| C{"unread_intact 检查通过？"}
+    C -->|否| X["丢弃不可信数据 · reset_parser<br/>恢复 PRIMASK · 返回"]
+    C -->|是| D["保存段长和时间 · 恢复 PRIMASK<br/>按环形索引复制到局部 bytes"]
+    D --> E["再次关中断"]
+    E --> F{"批次未变且<br/>unread_intact 再次通过？"}
+    F -->|否| X
+    F -->|是| G["推进 read_total · 恢复 PRIMASK<br/>从局部副本解析帧"]
+```
+
+- [ISR](Master_MCU/Drivers/Communication/crsf.c#L198-L252) 独占写游标 `write_total`，任务独占读游标 `read_total`。接收重启时递增 `rx_epoch`，避免把重启前后的字节拼成一帧。
+- [复制前后检查](Master_MCU/Drivers/Communication/crsf.c#L255-L317) 先算 `backlog = write_total - read_total`，再从实时 DMA 位置估算尚未记入的 `delta`。若 `backlog > 128` 或 `delta > 128 - backlog`，未读数据已被覆盖。进度不可信或硬件报错也拒绝使用。
+- `__disable_irq()` 防止 ISR 改动游标和批次，**DMA 仍继续写入**。复制和解析都在恢复原中断状态后进行。[发布前](Master_MCU/Drivers/Communication/crsf.c#L353-L380) 再查批次与错误标志，恢复 PRIMASK 后调用邮箱 API。
 
 **待验证**　正常接收只用 IDLE，HT/TC 标志辅助检查但不开这两类中断。位置回卷本身正常。两次采样之间新增数据应少于 128 B，不能仅凭位置差判断完整回卷。详见 [CRSF 接收与解析](Master_MCU/Drivers/Communication/crsf.c)及[历史验收条件](CHAT_HANDOFF.md)。
 
@@ -85,22 +117,22 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    T["TIM3 · 每 2 ms"] -. 通知 .-> I["IMU_Task 合并通知<br/>序号累加收到的通知数"]
+    T["TIM3 · 每 2 ms"] -. FromISR .-> I["IMU_Task · ulTaskNotifyTake(pdTRUE)<br/>序号累加收到的通知数"]
     I --> R{"传感器就绪且读取成功？"}
     R -->|否| E["错误计数加一<br/>不发布，也不唤醒内环"]
     R -->|是| F["零偏补偿与滤波<br/>Roll/Pitch 卡尔曼解算 · Yaw 积分"]
-    F --> P["一次发布三轴角度和角速度"]
-    P -. 任务通知 .-> N["内环就绪"]
+    F --> P["xQueueOverwrite · attitude_queue<br/>一起发布角度、角速度、时间和序号"]
+    P -. xTaskNotifyGive .-> N["内环就绪"]
 ```
 
 ```mermaid
 flowchart TD
-    T["TIM2 · 每 10 ms"] -. 通知 .-> A["AngleControlTask 合并通知"]
+    T["TIM2 · 每 10 ms"] -. FromISR .-> A["AngleControlTask · ulTaskNotifyTake(pdTRUE)<br/>xQueuePeek 两个邮箱 · 等待时间 0"]
     A --> B{"RC 和姿态邮箱都有数据？"}
     B -->|否| W["跳过本次计算"]
     B -->|是| C["Roll/Pitch 换算目标角并配平<br/>Yaw 积分目标航向，回中保持"]
     C --> D["计算三轴角差 · Yaw 取最短角差<br/>乘各轴 P 增益"]
-    D --> Q[("覆盖目标邮箱<br/>三轴目标角速度与基础油门")]
+    D --> Q[("xQueueOverwrite · target_queue<br/>三轴目标角速度与基础油门")]
 ```
 
 **数据边界**　姿态角和角速度来自同一次解算。首次外环以实测航向为基准。邮箱非空只表示曾有数据。当前不检查数据年龄，遥控停止更新后，旧的非零 Yaw 指令仍可能持续累积。
@@ -113,13 +145,13 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    N["领取并合并 IMU 通知"] --> Q{"两个邮箱有数据<br/>且 IMU 序号未重复？"}
+    N["ulTaskNotifyTake(pdTRUE)<br/>xQueuePeek 目标和姿态 · 等待时间 0"] --> Q{"两个邮箱有数据<br/>且 IMU 序号未重复？"}
     Q -->|否| W["等待下次通知"]
-    Q -->|是| S["记录跳号数 · 不补算历史样本"]
+    Q -->|是| S["rate_step · 按序号差累计漏样<br/>不补算历史样本"]
     S --> B{"基础油门 ≤ 1%？"}
     B -->|是| Z["清积分和 D 历史<br/>三轴修正量归零"]
-    B -->|否| P["固定 2 ms 算 PID<br/>首次、恢复或跳号时重建 D 基准"]
-    Z --> M["保留基础油门<br/>混控分配三轴修正量"]
+    B -->|否| P["axis_step · 固定 2 ms 算 PID<br/>积分异号清零并限幅<br/>首次、恢复或跳号时重建 D 基准"]
+    Z --> M["保留基础油门<br/>mix_step 分配三轴修正量"]
     P --> M
     M --> L["优先保留差值，必要时整体下移<br/>仍放不下则等比例缩小修正量"]
     L --> H["四路 0–100% 指令 → motor_pwm_write"]
@@ -135,8 +167,10 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A["四路百分比 → 局部 MotorCompare"] --> B["置 UDIS = 1<br/>依次写 CCR1–4 预装载值"]
-    B --> C["清 UDIS = 0<br/>允许后续更新事件"]
+    I["初始化一次 · TIM_OC1–4PreloadConfig<br/>使能 OC1PE–OC4PE"] --> A["每次 motor_pwm_map<br/>先算好局部 c.ch1–c.ch4"]
+    A --> B["TIM_UpdateDisableConfig(TIM4, ENABLE)<br/>UDIS = 1 · 禁止更新事件"]
+    B --> W["TIM_SetCompare1–4<br/>依次写入四路预装载值"]
+    W --> C["TIM_UpdateDisableConfig(TIM4, DISABLE)<br/>UDIS = 0 · 恢复更新事件"]
     C --> D["TIM4 在允许更新的周期边界<br/>一起采用最新四路值"]
     D --> E{"板级编译配置"}
     E -->|默认 0| F["PB6–PB9 保持低电平"]
@@ -145,11 +179,19 @@ flowchart TD
 
 TIM4 的 PSC 为 143，ARR 为 9999。每计数 2 μs，初值 500。电机指令 `u` 的 CCR 为 `trunc(500 + 5 × u)`，对应脉宽 1000–2000 μs。CH1–4 分别接 PB6 左后、PB7 右前、PB8 左前、PB9 右后。
 
-**同步边界**　UDIS 置位期间计数继续。跨过周期边界时四路保持整组旧值。清零不会立即生效。内环标称每 2 ms 写一组，TIM4 每 20 ms 有一次更新机会，中间结果可被覆盖。
+**同步边界**　[四路写入](Master_MCU/BSP/motor_pwm.c#L59-L70) 由内环单独执行。关 CPU 中断不能阻止 TIM4 计数，UDIS 也不能阻止其他任务写寄存器。UDIS 置位期间计数继续。跨过周期边界时四路保持整组旧值。清零不会立即生效。内环标称每 2 ms 写一组，TIM4 每 20 ms 有一次更新机会，中间结果可被覆盖。
 
 **输出边界**　`BOARD_PWM_BENCH_OUTPUT` 在初始化时决定引脚模式。启用后若任务停写，TIM4 可持续重复旧脉宽。当前没有解锁、失联或故障输出策略，不能用作实飞固件。
 
 源码入口 · [PWM 驱动](Master_MCU/BSP/motor_pwm.c) · [板级开关](Master_MCU/BSP/board_config.h)
+
+## 7 · 三种保护各管什么
+
+| 机制 | 保护对象 | 仍需注意 |
+|---|---|---|
+| FreeRTOS Queue 内部临界区 | 一份快照的完整复制 | 两个邮箱不保证同一时刻采样，旧数据也不会自动过期 |
+| PRIMASK + 批次与覆盖检查 | ISR 元数据与 DMA 字节复制 | 关中断不能暂停 DMA，必须复查 |
+| TIM4 预装载 + UDIS | 四路比较值同周期生效 | 可能延后一周期，任务停写也不会自动撤销输出 |
 
 ## 验证与维护
 
