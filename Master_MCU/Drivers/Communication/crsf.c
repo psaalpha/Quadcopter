@@ -316,9 +316,38 @@ static void consume_span(void)
 }
 
 #ifdef QUADCOPTER_FREERTOS
+static void rc_aux_init(void)
+{
+    GPIO_InitTypeDef gpio;
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);
+
+    /* Set the output latch high before enabling the active-low signals. */
+    gpio.GPIO_Pin = GPIO_Pin_0 | GPIO_Pin_5;
+    GPIO_SetBits(GPIOA, gpio.GPIO_Pin);
+    gpio.GPIO_Speed = GPIO_Speed_2MHz;
+    gpio.GPIO_Mode = GPIO_Mode_Out_PP;
+    GPIO_Init(GPIOA, &gpio);
+}
+
+static void rc_aux_apply(const RC_Command *rc)
+{
+    /* PA0 -> Slave PA1. The slave tracks the current servo level. */
+    if (rc->servo)
+        GPIO_ResetBits(GPIOA, GPIO_Pin_0);
+    else
+        GPIO_SetBits(GPIOA, GPIO_Pin_0);
+
+    /* PA5 -> Slave PA8. The slave triggers on the completed low pulse. */
+    if (rc->mag_calibrate)
+        GPIO_ResetBits(GPIOA, GPIO_Pin_5);
+    else
+        GPIO_SetBits(GPIOA, GPIO_Pin_5);
+}
+
 static void CRSF_Task(void *argument)
 {
     (void)argument;
+    rc_aux_init();
     start_receiver(); /* The handle and scheduler are ready before IRQ enable. */
     for (;;) {
         /* One count per span or reset. Stale counts after a drop are harmless. */
@@ -371,6 +400,7 @@ static void update_target(void)
         __set_PRIMASK(mask);
 #ifdef QUADCOPTER_FREERTOS
         xQueueOverwrite(rc_queue, &target);
+        rc_aux_apply(&target);
 #endif
         return;
     }

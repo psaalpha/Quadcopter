@@ -88,9 +88,24 @@ flowchart TD
     L -->|数据完整| F["逐字节组帧 · 校验长度、类型、CRC"]
     F -->|完整有效 RC 帧| P["解包 16 通道 · CH1–4 摇杆<br/>CH5 舵机 · CH6 磁校准"]
     P -->|批次及硬件状态仍有效| Q[("xQueueOverwrite · rc_queue")]
+    Q --> A5["rc_aux_apply · 用本帧局部副本更新 PA0、PA5"]
 ```
 
-无新增数据时不发正常通知。无效帧不刷新有效帧时间。时间取包含 CRC 字节的 IDLE 记录。按用户确认，CH5 为 SA、CH6 为 SD，分别保留舵机、磁校准请求，尚无动作消费者。CH7–16 仅解包。
+无新增数据时不发正常通知。无效帧不刷新有效帧时间，也不更新辅助 GPIO。时间取包含 CRC 字节的 IDLE 记录。CH7–16 仅解包。
+
+### CH5 舵机与 CH6 磁校准
+
+```mermaid
+flowchart TD
+    V["CRSF_Task · 完整有效帧<br/>恢复中断后运行 rc_aux_apply"] --> C5{"CH5 值大于 1500？"}
+    V --> C6{"CH6 值大于 1500？"}
+    C5 -->|是| S0["Master PA0 低 → Slave PA1 低<br/>旧版舵机 1000 μs"]
+    C5 -->|否| S1["Master PA0 高 → Slave PA1 高<br/>旧版舵机 2000 μs"]
+    C6 -->|是| M0["Master PA5 低 → Slave PA8 记录低电平"]
+    C6 -->|否| M1["Master PA5 高 → Slave PA8 检测上升沿<br/>完整低脉冲触发一次校准请求"]
+```
+
+[Master 实现](Master_MCU/Drivers/Communication/crsf.c)在启动接收前将 PA0、PA5 初始化为高电平推挽输出。每份有效帧在 CRSF 任务中直接更新两路 GPIO，无单独周期。USART2 IDLE 正常唤醒，USART 错误和 DMA TE 异常仍可唤醒，HT/TC 只读状态标志。CH5 跟随当前档位。CH6 在 Master 端无油门或锁定条件，旧版 Slave 仅在磁力计可用且校准空闲时接受请求。触发路径复用旧版 GPIO 接线，实机联动待验证。
 
 ### DMA 一直在写，CPU 怎么确认复制有效？
 
