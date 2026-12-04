@@ -1,5 +1,5 @@
 #include "rtos_support.h"
-#include "mixer.h"
+#include "motor_pwm.h"
 #include "attitude_estimator.h"
 #include "kalman_filter.h"
 #include "mpu6050.h"
@@ -19,7 +19,7 @@ static QueueHandle_t target_queue;
 static StaticQueue_t target_cb;
 static uint8_t target_storage[sizeof(AngleOutput)];
 
-/* Watch only. No downstream interface or actuation. */
+/* Debug copies only. The driver receives the local command. */
 static volatile RateOutput latest_rate;
 static volatile MotorCommand latest_motors;
 static volatile uint32_t rate_missed_samples;
@@ -127,14 +127,17 @@ static void RateControlTask(void *argument)
     AngleOutput target;
     RateOutput output;
     (void)argument;
+    motor_pwm_init();
     for (;;) {
         /* Coalesce notifications. Peek the newest sample, never replay it. */
         if (!ulTaskNotifyTake(pdTRUE, portMAX_DELAY)) continue;
         if (xQueuePeek(target_queue, &target, 0) != pdPASS ||
             xQueuePeek(attitude_queue, &imu, 0) != pdPASS) continue;
         if (rate_step(&state, &target, &imu, &output)) {
+            MotorCommand motors = mix_step(&output);
+            motor_pwm_write(&motors);
             latest_rate = output;
-            latest_motors = mix_step(&output);
+            latest_motors = motors;
             rate_missed_samples = state.missed_samples;
         }
     }

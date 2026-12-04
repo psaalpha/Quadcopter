@@ -1,6 +1,16 @@
 # FreeRTOS V2 · 工程交接
 
-## 当前范围 · 2026-12-04 · 四路混控
+## 当前范围 · 2026-12-04 · TIM4 比较值更新
+
+基于 395ad57。用户确认硬件与旧版相同。[RateControlTask](Master_MCU/Core/control_tasks.c) 初始化 TIM4，依次执行 rate_step、mix_step 和 motor_pwm_write。无新任务或 PWM 中断。每次内环计算成功后用局部四路指令更新预装载。
+
+[驱动](Master_MCU/BSP/motor_pwm.c) 沿用 TIM4 PSC 143、ARR 9999，50 Hz，每计数 2 μs。CCR = trunc(500 + 5 × 百分数)，初始 500。CH1–4 分别为左后、右前、左前、右后。写入四路期间设置 UDIS，计数器继续运行。若恰好跨过周期边界，旧值多保持一周期。恢复更新后，在下一次更新事件采用当时最新的整组值。
+
+**输出边界**　因尚无解锁和失联处理，新增 [BOARD_PWM_BENCH_OUTPUT](Master_MCU/BSP/board_config.h)，默认 0，PB6–PB9 为普通输出低电平。1 仅供拆桨、断开电调后连接逻辑分析仪。若任务停止更新，TIM4 仍重复最后的脉宽，禁止以此版本驱动电机。
+
+**验证**　默认配置 Keil 零错误零警告，ARM GCC 编译链接通过。6 项主机回归通过，含[映射测试](tests/host/test_motor_pwm.c)。未上板。下一步测 TIM3 到 CCR 写完的耗时、外环目标采用延迟及四路 PWM 生效时刻，再评估任务优先级。
+
+## 历史范围 · 2026-12-04 · 四路混控
 
 基于 2e3d1f3。RateControlTask 每次算出新的 PID 结果后直接调用 [mix_step](Master_MCU/Control/mixer.c)，无新增任务或通信对象。四路百分比存入 latest_motors 供 Watch。沿用旧版三轴混控符号。未配置 PWM 或电机输出。
 

@@ -1,6 +1,9 @@
 #ifndef MASTER_MCU_BSP_BOARD_CONFIG_H
 #define MASTER_MCU_BSP_BOARD_CONFIG_H
 
+/* Bench signals only, with ESCs disconnected. No arming or link timeout. */
+#define BOARD_PWM_BENCH_OUTPUT 0
+
 /* CRSF channel assignment. */
 #define BOARD_RC_CHANNEL_ROLL                0u
 #define BOARD_RC_CHANNEL_PITCH               1u
