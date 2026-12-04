@@ -1,5 +1,7 @@
 # FreeRTOS V2 · STM32F103C8 遥控、姿态与串级控制
 
+[V2 业务框图 · 系统总图、任务通信与输出边界](V2_BUSINESS_FLOW.md)
+
 CRSF 和 IMU 分别发布最新输入。100 Hz 外环发布目标角速度和基础油门。标称 500 Hz 的内环由 IMU 唤醒，直接调用[混控](Master_MCU/Control/mixer.c)和 [TIM4 驱动](Master_MCU/BSP/motor_pwm.c)。默认只更新内部 CCR，PB6–PB9 保持低电平。未接入解锁与失联策略，波形验证须拆桨并断开电调。
 
 - [角速度内环](Master_MCU/Control/rate_control.c)

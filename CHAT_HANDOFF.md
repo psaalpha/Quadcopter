@@ -1,5 +1,7 @@
 # FreeRTOS V2 · 工程交接
 
+[V2 业务框图 · 系统总图、任务通信与输出边界](V2_BUSINESS_FLOW.md)。由 Codex 在每项大业务完成时随源码更新，并核对渲染与验证状态。
+
 ## 当前范围 · 2026-12-04 · TIM4 比较值更新
 
 基于 395ad57。用户确认硬件与旧版相同。[RateControlTask](Master_MCU/Core/control_tasks.c) 初始化 TIM4，依次执行 rate_step、mix_step 和 motor_pwm_write。无新任务或 PWM 中断。每次内环计算成功后用局部四路指令更新预装载。
