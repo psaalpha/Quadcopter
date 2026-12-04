@@ -28,7 +28,7 @@
 typedef struct {
     int16_t roll_percent, pitch_percent;
     int16_t yaw_dps_x10;
-    uint8_t throttle_percent, servo, mag_calibrate, navigation, arm;
+    uint8_t throttle_percent, servo, mag_calibrate;
     uint8_t valid;
     uint32_t valid_frame_ms, sequence;
 } RC_Command;

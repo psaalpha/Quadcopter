@@ -1,8 +1,8 @@
 # V2 飞控业务框图
 
-[工程入口](README.md) · [交接与历史记录](CHAT_HANDOFF.md) · [源码基线 7d2dbec](https://github.com/psaalpha/Quadcopter/tree/7d2dbec912543aa438c2c928ea10295bb3e1ac12)
+[工程入口](README.md) · [交接与历史记录](CHAT_HANDOFF.md) · [PWM 初版 7d2dbec](https://github.com/psaalpha/Quadcopter/tree/7d2dbec912543aa438c2c928ea10295bb3e1ac12)
 
-**已实现到 TIM4 四路 CCR 写入。默认 PB6–PB9 保持低电平，尚未上板验证。** 本页只画 Master 当前源码。解锁、失联处置和主从通信待设计。
+**已实现到 TIM4 四路 CCR 写入。默认 PB6–PB9 保持低电平，尚未上板验证。** 本页只画 Master 当前源码。未设遥控解锁通道。失联处置和主从通信待设计。
 
 ## 1 · 系统总图
 
@@ -86,11 +86,11 @@ flowchart TD
     T --> L["批次变化先复位解析器<br/>有数据则有界复制，前后检查覆盖"]
     L -->|数据不可信| X["丢弃并复位解析器"]
     L -->|数据完整| F["逐字节组帧 · 校验长度、类型、CRC"]
-    F -->|完整有效 RC 帧| P["解包 16 通道 · 映射摇杆和开关"]
+    F -->|完整有效 RC 帧| P["解包 16 通道 · CH1–4 摇杆<br/>CH5 舵机 · CH6 磁校准"]
     P -->|批次及硬件状态仍有效| Q[("xQueueOverwrite · rc_queue")]
 ```
 
-无新增数据时不发正常通知。无效帧不刷新有效帧时间。时间取包含 CRC 字节的 IDLE 记录。CH5–8 保留开关映射，尚无动作消费者。
+无新增数据时不发正常通知。无效帧不刷新有效帧时间。时间取包含 CRC 字节的 IDLE 记录。按用户确认，CH5 为 SA、CH6 为 SD，分别保留舵机、磁校准请求，尚无动作消费者。CH7–16 仅解包。
 
 ### DMA 一直在写，CPU 怎么确认复制有效？
 

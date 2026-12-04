@@ -353,7 +353,6 @@ static int16_t stick_percent(int16_t pulse)
 static void update_target(void)
 {
     RC_Command target = {0};
-    int16_t arm = rc_channels[BOARD_RC_CHANNEL_ARM];
     uint32_t mask;
     target.roll_percent = stick_percent(rc_channels[BOARD_RC_CHANNEL_ROLL]);
     target.pitch_percent = stick_percent(rc_channels[BOARD_RC_CHANNEL_PITCH]);
@@ -361,8 +360,6 @@ static void update_target(void)
     target.throttle_percent = (uint8_t)((rc_channels[BOARD_RC_CHANNEL_THROTTLE] - 1000) / 10);
     target.servo = rc_channels[BOARD_RC_CHANNEL_SERVO] > 1500;
     target.mag_calibrate = rc_channels[BOARD_RC_CHANNEL_MAG] > 1500;
-    target.navigation = rc_channels[BOARD_RC_CHANNEL_NAV_MODE] > 1500;
-    target.arm = arm > 1700 ? 1u : arm < 1300 ? 0u : 2u;
     target.valid_frame_ms = span_ms; /* IDLE that included the CRC byte */
     target.sequence = latest_target.sequence + 1u;
     target.valid = 1u;

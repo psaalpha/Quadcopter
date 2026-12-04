@@ -11,9 +11,6 @@
 #define BOARD_RC_CHANNEL_YAW                 3u
 #define BOARD_RC_CHANNEL_SERVO               4u
 #define BOARD_RC_CHANNEL_MAG                 5u
-/* CH7 独立请求高度/光流辅助控制；接收机未配置该通道时保持关闭。 */
-#define BOARD_RC_CHANNEL_NAV_MODE            6u
-#define BOARD_RC_CHANNEL_ARM                 7u /* physical channel 8 */
 
 /* Receiver trim defaults. No persistent parameters in this build. */
 #define BOARD_RC_MID_TRIM_US                 0.0f

@@ -94,8 +94,8 @@ int main(void)
     assert(latest_target.sequence == 2u && latest_target.valid_frame_ms == 8u);
     assert(latest_target.roll_percent == 100 && latest_target.pitch_percent == -100);
     assert(latest_target.yaw_dps_x10 == 900 && latest_target.throttle_percent == 0);
-    assert(latest_target.servo && !latest_target.mag_calibrate && latest_target.navigation);
-    assert(latest_target.arm == 2u && rc_channels[15] == 1500);
+    assert(latest_target.servo && !latest_target.mag_calibrate);
+    assert(rc_channels[15] == 1500);
 
     frame[25] ^= 1u;
     feed(frame, 26u, 1u);
@@ -180,13 +180,13 @@ int main(void)
     mid_trim = 5.0f;
     feed(frame, 26u, 1u);
     consume_span();
-    assert(latest_target.sequence == 107u && latest_target.arm == 1u);
+    assert(latest_target.sequence == 107u && latest_target.servo && latest_target.mag_calibrate);
     assert(latest_target.roll_percent == 99 && latest_target.throttle_percent == 100u);
     memset(frame + 3, 0, 22u);
     frame[25] = crc8(frame + 2u, 23u);
     feed(frame, 26u, 1u);
     consume_span();
-    assert(latest_target.sequence == 108u && latest_target.arm == 0u);
+    assert(latest_target.sequence == 108u && !latest_target.servo && !latest_target.mag_calibrate);
     assert(latest_target.yaw_dps_x10 == -900 && latest_target.throttle_percent == 0u);
     puts("CRSF IDLE span, mapping and recovery tests passed");
     return 0;
