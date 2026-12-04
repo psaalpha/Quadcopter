@@ -1,5 +1,5 @@
 #include "rtos_support.h"
-#include "angle_control.h"
+#include "rate_control.h"
 #include "attitude_estimator.h"
 #include "kalman_filter.h"
 #include "mpu6050.h"
@@ -12,8 +12,16 @@ static QueueHandle_t rc_queue, attitude_queue;
 static StaticQueue_t attitude_cb;
 static uint8_t attitude_storage[sizeof(AttitudeSnapshot)];
 
+static TaskHandle_t rate_handle;
+static StaticTask_t rate_cb;
+static StackType_t rate_stack[384];
+static QueueHandle_t target_queue;
+static StaticQueue_t target_cb;
+static uint8_t target_storage[sizeof(AngleOutput)];
+
 /* Watch only. No downstream interface or actuation. */
-static volatile AngleOutput latest_angle;
+static volatile RateOutput latest_rate;
+static volatile uint32_t rate_missed_samples;
 static volatile uint32_t imu_coalesced, angle_coalesced, imu_read_errors;
 
 static void prepare_timer(TIM_TypeDef *tim, uint16_t psc, uint16_t arr,
@@ -76,6 +84,8 @@ static void IMU_Task(void *argument)
         uint32_t count = ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         if (!count) continue;
         imu_coalesced += count - 1u;
+        /* Count TIM3 releases so skipped reads also break D continuity. */
+        sample.sequence += count;
         sample.sample_ms = xTaskGetTickCount();
         if (!mpu6050_is_ready() || !attitude_estimator_update()) {
             ++imu_read_errors;
@@ -83,8 +93,8 @@ static void IMU_Task(void *argument)
         }
         attitude_estimator_get_angles(&sample.roll_deg, &sample.pitch_deg, &sample.yaw_deg);
         attitude_estimator_get_rates(&sample.roll_rate_dps, &sample.pitch_rate_dps, &sample.yaw_rate_dps);
-        ++sample.sequence;
         xQueueOverwrite(attitude_queue, &sample);
+        xTaskNotifyGive(rate_handle);
     }
 }
 
@@ -102,8 +112,29 @@ static void AngleControlTask(void *argument)
         have_rc = xQueuePeek(rc_queue, &rc, 0);
         have_imu = xQueuePeek(attitude_queue, &imu, 0);
         /* Mailboxes start empty. Freshness policy belongs to a later stage. */
-        if (have_rc && have_imu)
-            latest_angle = angle_step(&state, &rc, &imu);
+        if (have_rc && have_imu) {
+            AngleOutput target = angle_step(&state, &rc, &imu);
+            xQueueOverwrite(target_queue, &target);
+        }
+    }
+}
+
+static void RateControlTask(void *argument)
+{
+    RateState state = {0};
+    AttitudeSnapshot imu;
+    AngleOutput target;
+    RateOutput output;
+    (void)argument;
+    for (;;) {
+        /* Coalesce notifications. Peek the newest sample, never replay it. */
+        if (!ulTaskNotifyTake(pdTRUE, portMAX_DELAY)) continue;
+        if (xQueuePeek(target_queue, &target, 0) != pdPASS ||
+            xQueuePeek(attitude_queue, &imu, 0) != pdPASS) continue;
+        if (rate_step(&state, &target, &imu, &output)) {
+            latest_rate = output;
+            rate_missed_samples = state.missed_samples;
+        }
     }
 }
 
@@ -112,7 +143,11 @@ void control_create_tasks(QueueHandle_t commands)
     rc_queue = commands;
     attitude_queue = xQueueCreateStatic(1, sizeof(AttitudeSnapshot), attitude_storage, &attitude_cb);
     configASSERT(attitude_queue != NULL);
-    imu_handle = xTaskCreateStatic(IMU_Task, "IMU", 512, NULL, 6, imu_stack, &imu_cb);
+    target_queue = xQueueCreateStatic(1, sizeof(AngleOutput), target_storage, &target_cb);
+    configASSERT(target_queue != NULL);
+    rate_handle = xTaskCreateStatic(RateControlTask, "Rate", 384, NULL, 6, rate_stack, &rate_cb);
+    configASSERT(rate_handle != NULL);
+    imu_handle = xTaskCreateStatic(IMU_Task, "IMU", 512, NULL, 7, imu_stack, &imu_cb);
     angle_handle = xTaskCreateStatic(AngleControlTask, "Angle", 384, NULL, 5, angle_stack, &angle_cb);
     configASSERT(imu_handle != NULL && angle_handle != NULL);
 }

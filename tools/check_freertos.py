@@ -15,7 +15,7 @@ def main():
         if hashlib.sha256((kernel / path).read_bytes().replace(b'\r\n', b'\n')).hexdigest() != expected:
             errors.append('vendored kernel changed: ' + path)
     required = ['tasks.c', 'queue.c', 'list.c', 'port.c', 'rtos_support.c', 'crsf.c',
-                'control_tasks.c', 'angle_control.c', 'attitude_estimator.c', 'mpu6050.c']
+                'control_tasks.c', 'angle_control.c', 'rate_control.c', 'attitude_estimator.c', 'mpu6050.c']
     for board in ['Master_MCU']:
         project = ET.parse(ROOT / board / 'Project.uvprojx')
         names = [n.text for n in project.findall('.//Files/File/FileName')]
