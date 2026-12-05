@@ -114,8 +114,13 @@ static void AngleControlTask(void *argument)
         have_imu = xQueuePeek(attitude_queue, &imu, 0);
         /* Mailboxes start empty. Freshness policy belongs to a later stage. */
         if (have_rc && have_imu) {
-            AngleOutput target = angle_step(&state, &rc, &imu);
+            GainCommand cmd;
+            AngleOutput target;
+            int changed = bluetooth_take_gain(1, &cmd);
+            if (changed) angle_set_gain(cmd.axis, cmd.value);
+            target = angle_step(&state, &rc, &imu);
             xQueueOverwrite(target_queue, &target);
+            if (changed) bluetooth_gain_applied();
         }
     }
 }
@@ -126,6 +131,8 @@ static void RateControlTask(void *argument)
     AttitudeSnapshot imu;
     AngleOutput target;
     RateOutput output;
+    GainCommand cmd;
+    int changed;
     (void)argument;
     motor_pwm_init();
     for (;;) {
@@ -133,18 +140,23 @@ static void RateControlTask(void *argument)
         if (!ulTaskNotifyTake(pdTRUE, portMAX_DELAY)) continue;
         if (xQueuePeek(target_queue, &target, 0) != pdPASS ||
             xQueuePeek(attitude_queue, &imu, 0) != pdPASS) continue;
+        if (state.started && imu.sequence == state.last_sequence) continue;
+        changed = bluetooth_take_gain(0, &cmd);
+        if (changed) rate_set_gain(&state, &cmd, &imu);
         if (rate_step(&state, &target, &imu, &output)) {
             MotorCommand motors = mix_step(&output);
             motor_pwm_write(&motors);
             latest_rate = output;
             latest_motors = motors;
             rate_missed_samples = state.missed_samples;
+            if (changed) bluetooth_gain_applied();
         }
     }
 }
 
 void control_create_tasks(QueueHandle_t commands)
 {
+    bluetooth_create_task();
     rc_queue = commands;
     attitude_queue = xQueueCreateStatic(1, sizeof(AttitudeSnapshot), attitude_storage, &attitude_cb);
     configASSERT(attitude_queue != NULL);

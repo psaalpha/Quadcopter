@@ -16,7 +16,9 @@ add_executable(yaw_estimator_test test_yaw_estimator.c ../../Master_MCU/Control/
 add_executable(rate_control_test test_rate_control.c ../../Master_MCU/Control/rate_control.c)
 add_executable(mixer_test test_mixer.c ../../Master_MCU/Control/mixer.c)
 add_executable(motor_pwm_test test_motor_pwm.c ../../Master_MCU/BSP/motor_pwm.c)
-foreach(target motor_pwm_test mixer_test rate_control_test angle_control_test yaw_estimator_test)
+add_executable(tuning_test test_tuning.c ../../Master_MCU/Drivers/Communication/tuning.c
+    ../../Master_MCU/Control/angle_control.c ../../Master_MCU/Control/rate_control.c)
+foreach(target tuning_test motor_pwm_test mixer_test rate_control_test angle_control_test yaw_estimator_test)
     target_include_directories(${target} PRIVATE fakes/serial ../../Master_MCU/BSP
         ../../Master_MCU/Control ../../Master_MCU/Drivers/Communication ../../Master_MCU/Drivers/Sensors)
     target_compile_options(${target} PRIVATE -Wall -Wextra -Werror -pedantic -UNDEBUG)

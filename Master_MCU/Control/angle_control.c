@@ -2,9 +2,12 @@
 #include "board_config.h"
 
 /* freertos: Shared/Protocol/flight_parameters.c factory defaults. */
-#define ROLL_KP   12.03f
-#define PITCH_KP   6.03f
-#define YAW_KP     5.72f
+static float angle_kp[3] = {12.03f, 6.03f, 5.72f};
+
+void angle_set_gain(uint8_t axis, float value)
+{
+    angle_kp[axis] = value;
+}
 
 static float limit_angle(float deg)
 {
@@ -32,9 +35,9 @@ AngleOutput angle_step(AngleState *state, const RC_Command *rc,
     if (yaw_error > 180.0f) yaw_error -= 360.0f;
     if (yaw_error < -180.0f) yaw_error += 360.0f;
 
-    out.roll_rate_target_dps = ROLL_KP * (roll - limit_angle(imu->roll_deg));
-    out.pitch_rate_target_dps = PITCH_KP * (pitch - limit_angle(imu->pitch_deg));
-    out.yaw_rate_target_dps = YAW_KP * yaw_error;
+    out.roll_rate_target_dps = angle_kp[0] * (roll - limit_angle(imu->roll_deg));
+    out.pitch_rate_target_dps = angle_kp[1] * (pitch - limit_angle(imu->pitch_deg));
+    out.yaw_rate_target_dps = angle_kp[2] * yaw_error;
     out.base_duty_percent = rc->throttle_percent;
     out.valid = 1;
     return out;

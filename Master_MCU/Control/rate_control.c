@@ -8,9 +8,33 @@ typedef struct {
 } Gains;
 
 /* freertos factory defaults after apply_parameters() scales roll/pitch Kd. */
-static const Gains roll_gains  = {0.8f,   0.105f,  0.0018f,    5.0f};
-static const Gains pitch_gains = {0.179f, 0.1058f, 0.001838f,  5.0f};
-static const Gains yaw_gains   = {2.87f,  0.0251f, 0.0034444f, 3.0f};
+static Gains roll_gains  = {0.8f,   0.105f,  0.0018f,    5.0f};
+static Gains pitch_gains = {0.179f, 0.1058f, 0.001838f,  5.0f};
+static Gains yaw_gains   = {2.87f,  0.0251f, 0.0034444f, 3.0f};
+
+void rate_set_gain(RateState *state, const GainCommand *cmd, const AttitudeSnapshot *imu)
+{
+    Gains *g;
+    RateAxis *axis;
+    float measured;
+    if (cmd->axis == 0) {
+        g = &roll_gains; axis = &state->roll; measured = imu->roll_rate_dps;
+    } else if (cmd->axis == 1) {
+        g = &pitch_gains; axis = &state->pitch; measured = imu->pitch_rate_dps;
+    } else {
+        g = &yaw_gains; axis = &state->yaw; measured = imu->yaw_rate_dps;
+    }
+    if (cmd->kind == RATE_P) g->kp = cmd->value;
+    if (cmd->kind == RATE_I) {
+        g->ki = cmd->value;
+        if (cmd->value == 0) axis->integral = 0;
+    }
+    if (cmd->kind == RATE_D) {
+        g->kd = cmd->value;
+        axis->previous_dps = measured;
+        axis->filtered_d = 0;
+    }
+}
 
 static float axis_step(RateAxis *axis, const Gains *g, float measured,
                        float error, int continuous)

@@ -19,6 +19,7 @@ typedef struct {
     uint8_t tracking;
 } AngleState;
 
+void angle_set_gain(uint8_t axis, float value);
 AngleOutput angle_step(AngleState *state, const RC_Command *rc,
                        const AttitudeSnapshot *imu);
 #ifdef QUADCOPTER_FREERTOS

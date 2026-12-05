@@ -26,7 +26,9 @@ flowchart TB
     B --> H["TIM4 · 50 Hz<br/>默认无引脚脉冲"]
     classDef task fill:#dbeafe,color:#172554,stroke:#2563eb
     classDef box fill:#ccfbf1,color:#134e4a,stroke:#0f766e
-    class C,I,A,B task
+    BT["BluetoothTask · 优先级 2"] -->|外环调参| A
+    BT -->|内环调参| B
+    class C,I,A,B,BT task
     class R,S,G box
 ```
 
@@ -39,7 +41,7 @@ flowchart TB
 | Overwrite | `xQueueOverwrite(queue, &snapshot)` | 按结构体大小复制，替换旧快照 |
 | Peek | `xQueuePeek(queue, &local, 0)` | 立即返回。成功时复制到任务局部变量，不删除邮箱数据 |
 
-**通知怎么取？** 四个任务都调用 `ulTaskNotifyTake(..., portMAX_DELAY)`。CRSF 用 `pdFALSE`，每次减一，按序处理一段接收数据。其余三个用 `pdTRUE`，一次清空累计计数，只执行一次。内环用 IMU 序号判断重复和跳号。
+**通知怎么取？** 主控制链的四个任务都调用 `ulTaskNotifyTake(..., portMAX_DELAY)`。CRSF 用 `pdFALSE`，每次减一，按序处理一段接收数据。其余三个用 `pdTRUE`，一次清空累计计数，只执行一次。内环用 IMU 序号判断重复和跳号。
 
 ### 任务之间传什么
 
@@ -51,7 +53,7 @@ flowchart TB
 
 生产者用 `xQueueOverwrite` 整份覆盖。消费者用 `xQueuePeek(..., 0)` 读取，数据仍留在邮箱。两次 Peek 各自一致，但两份输入未必来自同一时刻。通知只唤醒任务，不携带快照。
 
-三个邮箱都用 `xQueueCreateStatic(1, sizeof(快照类型), ...)` 创建。[内核写入](Platform/FreeRTOS/Kernel/queue.c#L961)和[读取](Platform/FreeRTOS/Kernel/queue.c#L1904)在临界区内复制，应用层无需再加 Mutex。两个文件中的 `rc_queue` 保存同一个句柄。调试副本上的 `volatile` 不提供结构体一致性保证。
+三个状态邮箱都用 `xQueueCreateStatic(1, sizeof(快照类型), ...)` 创建。[内核写入](Platform/FreeRTOS/Kernel/queue.c#L961)和[读取](Platform/FreeRTOS/Kernel/queue.c#L1904)在临界区内复制，应用层无需再加 Mutex。两个文件中的 `rc_queue` 保存同一个句柄。调试副本上的 `volatile` 不提供结构体一致性保证。
 
 **内环由 IMU 唤醒。** 外环更新目标不会唤醒内环。两环同时就绪时，内环先运行，可能用上一份目标。通常一份目标供约五次内环计算，实际次数未测。
 
@@ -60,15 +62,16 @@ flowchart TB
 ```mermaid
 flowchart TD
     A["SystemInit → main<br/>核对 72 MHz · NVIC 分组 4 · 开启 DWT"] --> B["xQueueCreateStatic + xTaskCreateStatic<br/>创建 RC 邮箱和 CRSF 任务"]
-    B --> C["创建姿态、目标邮箱<br/>创建内环、IMU、外环任务"]
+    B --> C["创建蓝牙任务与三个调参邮箱<br/>创建姿态、目标邮箱<br/>创建内环、IMU、外环任务"]
     C --> D["启动调度器 · 内核创建 Idle"]
     D --> I["IMU 初始化传感器和滤波器<br/>核对时钟并启动 TIM3、TIM2"]
     D --> R["内环初始化 TIM4"]
+    D --> BT["蓝牙任务初始化 USART1 与 DMA"]
     D --> A2["外环等待 TIM2 通知"]
     D --> U["CRSF 启动 USART2 和 DMA"]
 ```
 
-分支表示各任务自己的入口。所有句柄在启用相关中断前建立。任务栈、TCB 与邮箱均静态分配，FreeRTOS 动态分配关闭。Tick 为 1 ms。栈深度按 4 B 元素计，IMU 与 CRSF 各 512，内环与外环各 384，Idle 为 128。
+分支表示各任务自己的入口。所有句柄在启用相关中断前建立。任务栈、TCB 与邮箱均静态分配，FreeRTOS 动态分配关闭。Tick 为 1 ms。栈深度按 4 B 元素计，IMU 与 CRSF 各 512，内环、外环和蓝牙各 384，Idle 为 128。
 
 TIM3、TIM2、USART2/DMA 的中断优先级分别为 5、6、7，满足 FromISR 数值下限 5。**中断优先级数字越小越高。** 时钟或句柄断言失败进入故障停机入口，已启用栈溢出检查。`configASSERT` 失败或 `vApplicationStackOverflowHook()` 触发时，[`rtos_fault_stop()`](Platform/FreeRTOS/Config/rtos_support.c#L3-L14) 关中断并停留在循环中，不会主动关闭 TIM4。
 
@@ -208,8 +211,29 @@ TIM4 的 PSC 为 143，ARR 为 9999。每计数 2 μs，初值 500。电机指�
 | PRIMASK + 批次与覆盖检查 | ISR 元数据与 DMA 字节复制 | 关中断不能暂停 DMA，必须复查 |
 | TIM4 预装载 + UDIS | 四路比较值同周期生效 | 可能延后一周期，任务停写也不会自动撤销输出 |
 
+## 8 · 蓝牙在线调参
+
+```mermaid
+flowchart TD
+    RX["USART1 IDLE / ERR · DMA1 CH5 HT / TC / TE"] -. RX_READY .-> BT["BluetoothTask · xTaskNotifyWait"]
+    BT -->|接收事件| P["核对游标和批次 · 每批最多 64 B<br/>方括号组帧 · 校验参数和数值"]
+    P -->|非法命令或邮箱满| E["ERROR"]
+    P -->|合法 · Send| Q["按参数投递外环或内环命令邮箱"]
+    Q --> A["对应任务按原节拍取得输入<br/>Receive 等待 0 · 最多取一条"]
+    A --> B["应用增益 · 完成本轮计算<br/>Send 成功结果到共用应答邮箱"]
+    B -. REPLY_READY .-> BT
+    BT -->|应答事件| OK["Receive 成功结果 · SUCCESS"]
+    E --> TX["静态文本加 CRLF → DMA1 CH4 → PA9"]
+    OK --> TX
+    TX --> F["TC 或 TE 中断释放 tx_busy<br/>TE 计数 · 不通知任务"]
+```
+
+按一问一答使用。三个静态邮箱均长 1，命令和结果取走即删除。通知使用 eSetBits，RX 中断用 FromISR，控制任务用任务版。批次满 64 B 时蓝牙任务自行设置 RX_READY 继续处理。接收异常复位组帧状态。等待应用或 TX 忙时，额外命令计数并丢弃。
+
+[串口与邮箱](Master_MCU/Drivers/Communication/bluetooth.c) · [参数解析](Master_MCU/Drivers/Communication/tuning.c) · [控制任务应用点](Master_MCU/Core/control_tasks.c) · [协议与待办](CHAT_HANDOFF.md)
+
 ## 验证与维护
 
-源码基线已通过 Keil、ARM GCC 编译和 6 项主机回归。实际周期、优先级、栈余量、四路波形和电机反馈方向待上板验证。时序测量按用户决定暂缓。
+源码基线已通过 Keil、ARM GCC 编译和 7 项主机回归。实际周期、优先级、栈余量、四路波形和电机反馈方向待上板验证。时序测量按用户决定暂缓。
 
 Codex 每完成一项大业务，核对源码并更新本页受影响的图、接口与验证状态，在交接文档保留决策历史。未定稿的业务不画成已接通的链路。

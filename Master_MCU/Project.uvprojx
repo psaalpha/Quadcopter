@@ -522,6 +522,21 @@
               <FileType>5</FileType>
               <FilePath>Drivers\Communication\crsf.h</FilePath>
             </File>
+            <File>
+              <FileName>bluetooth.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>Drivers\Communication\bluetooth.c</FilePath>
+            </File>
+            <File>
+              <FileName>tuning.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>Drivers\Communication\tuning.c</FilePath>
+            </File>
+            <File>
+              <FileName>tuning.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>Drivers\Communication\tuning.h</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

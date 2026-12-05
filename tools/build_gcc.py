@@ -69,6 +69,7 @@ def main():
         rtos=any('QUADCOPTER_FREERTOS' in d for d in defines)
         for name,index in [('SVC_Handler',11),('PendSV_Handler',14),('SysTick_Handler',15),
                            ('DMA1_Channel6_IRQHandler',32),('USART2_IRQHandler',54),
+                           ('USART1_IRQHandler',53),('DMA1_Channel4_IRQHandler',30),('DMA1_Channel5_IRQHandler',31),
                            ('TIM2_IRQHandler',44),('TIM3_IRQHandler',45)]:
             address,kind=symbols[name]
             if vectors[index]!=(address|1) or (rtos and kind!='T'):
