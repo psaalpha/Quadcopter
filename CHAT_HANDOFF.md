@@ -4,7 +4,21 @@
 
 [V2 业务框图 · 系统总图、任务通信与输出边界](V2_BUSINESS_FLOW.md)。由 Codex 在每项大业务完成时随源码更新，并核对渲染与验证状态。
 
-## 当前范围 · 2026-12-05 · 蓝牙在线调参
+## 当前范围 · 2026-12-12 · HealthTask 与周期错误日志
+
+- **调度与启动**　[HealthTask](Master_MCU/Core/health.c) 静态栈 256 个元素，优先级 1，按 1 ms Tick 用 `xTaskDelayUntil` 每 5 ms 检查。任务首次运行启动 IWDG，32 分频、重载 624，按 40 kHz LSI 计算名义 500 ms。配置同步后首次装载，之后须等 IMU 与外环各完成至少一轮。若 HealthTask 从未获得首次调度，软件看门狗启动路径也无法执行。
+- **喂狗条件**　IMU 和外环的任务进度超时阈值统一为各自周期的 5 倍。IMU 为 2 × 5 = 10 ms，外环为 10 × 5 = 50 ms。按距上次完成处理的时间判断，达到阈值即超时。两项均正常才喂狗。IMU 完成读取失败处理、外环完成缺输入检查也算任务推进。复位前若两者恢复，下一次检查可继续喂狗。
+- **诊断**　Keil Watch 查看 `health_status`。IMU 与 RC 新鲜度沿用读取起点和有效帧 IDLE 时间，初值分别为 10 ms、100 ms，首次有效数据前均为假。内环和 CRSF 只在待处理通知持续存在且无进展时标记停滞，初值分别为 10 ms、100 ms。两者及数据新鲜度只用于观察。状态机、故障锁存和输出处置仍待设计。
+- **首版串口日志**　每 200 次检查，HealthTask 在短临界区内复制 13 项累计值，退出后计算相对上次统计的无符号差值，覆盖长度 1 的 104 B 静态邮箱并发送 LOG_READY。各模块原计数继续累计。蓝牙任务空闲时格式化为 13 行 `名称=累计(+增量)\r\n`。忙时丢弃本期日志，下一期增量只覆盖最近一个统计周期。
+- **调参与日志共享 USART1**　蓝牙任务独占 TX DMA。应答优先。日志发送期间可接收一条命令，待发 SUCCESS 或 ERROR 暂存，DMA TC/TE 释放通道并通知 TX_DONE。仍按一问一答使用，上位机按行区分日志与应答。
+- **已有计数位置**　[控制任务](Master_MCU/Core/control_tasks.c) 的 `imu_read_errors`、`imu_coalesced`、`angle_coalesced`、`rate_missed_samples`。最后一项由 [rate_step](Master_MCU/Control/rate_control.c) 按 IMU 序号差累计，可能与前两项反映同一次异常，分别展示。
+- [CRSF](Master_MCU/Drivers/Communication/crsf.c) 的 `crsf_crc_error_count`、`hardware_errors`、`ambiguous_samples`、`rx_overruns`、`uncertain_reads`。
+- [蓝牙](Master_MCU/Drivers/Communication/bluetooth.c) 的 `rx_errors`、`rx_drops`、`tx_errors`、`unexpected_commands`。其中 `rx_drops` 统计丢弃批次，`unexpected_commands` 统计已有命令等待应用、应答待发或应答发送时丢弃的额外输入。
+- **待做 · 串口扩展字段**　运行时间、复位原因、CPU 占用率、任务健康状态、实际运行频率、数据年龄、姿态角、CH5/CH6 状态、栈水位。后续按调试需要逐项评估。
+
+**验证**　同源码临时副本通过 Keil（0 错误、0 警告）、ARM GCC（Flash 27464 B、RAM 16904 B）及 8 项主机测试，含[心跳边界和回绕](tests/host/test_health.c)。额外临时串口模拟覆盖日志忙时接收命令、应答优先、日志丢弃及 TE 后发送待发应答。未上板。拆桨、断开电调并保持 PWM 引脚关闭，依次检查无遥控启动、数据中断与恢复、日志期间调参、停更心跳后的复位时间和任务栈余量。
+
+## 历史范围 · 2026-12-05 · 蓝牙在线调参
 
 基于 ae03090。USART1 PA9 TX、PA10 RX，38400 8N1 全双工。RX DMA1 CH5 循环 256 B，TX CH4 普通模式。静态 BluetoothTask 优先级 2，栈 384 个元素，三路 IRQ 优先级 8。
 

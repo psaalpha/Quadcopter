@@ -1,4 +1,5 @@
 #include "rtos_support.h"
+#include "health.h"
 #include "motor_pwm.h"
 #include "attitude_estimator.h"
 #include "kalman_filter.h"
@@ -24,6 +25,29 @@ static volatile RateOutput latest_rate;
 static volatile MotorCommand latest_motors;
 static volatile uint32_t rate_missed_samples;
 static volatile uint32_t imu_coalesced, angle_coalesced, imu_read_errors;
+static TaskHealth imu_health;
+static TickType_t angle_tick, rate_tick;
+static uint8_t imu_started, imu_valid, angle_started;
+static uint32_t rate_released, rate_handled;
+
+void control_read_health(HealthInputs *sample)
+{
+    sample->imu = imu_health;
+    sample->imu_started = imu_started;
+    sample->imu_valid = imu_valid;
+    sample->angle_tick = angle_tick;
+    sample->angle_started = angle_started;
+    sample->rate_tick = rate_tick;
+    sample->rate_pending = rate_released != rate_handled;
+}
+
+void control_read_errors(ErrorReport *report)
+{
+    report->total[ERR_IMU_READ] = imu_read_errors;
+    report->total[ERR_IMU_COALESCED] = imu_coalesced;
+    report->total[ERR_ANGLE_COALESCED] = angle_coalesced;
+    report->total[ERR_RATE_MISSED] = rate_missed_samples;
+}
 
 static void prepare_timer(TIM_TypeDef *tim, uint16_t psc, uint16_t arr,
                           IRQn_Type irq, uint8_t priority)
@@ -90,12 +114,17 @@ static void IMU_Task(void *argument)
         sample.sample_ms = xTaskGetTickCount();
         if (!mpu6050_is_ready() || !attitude_estimator_update()) {
             ++imu_read_errors;
-            continue;
+        } else {
+            attitude_estimator_get_angles(&sample.roll_deg, &sample.pitch_deg, &sample.yaw_deg);
+            attitude_estimator_get_rates(&sample.roll_rate_dps, &sample.pitch_rate_dps, &sample.yaw_rate_dps);
+            xQueueOverwrite(attitude_queue, &sample);
+            imu_health.last_valid_data_tick = sample.sample_ms;
+            imu_valid = 1;
+            ++rate_released;
+            xTaskNotifyGive(rate_handle);
         }
-        attitude_estimator_get_angles(&sample.roll_deg, &sample.pitch_deg, &sample.yaw_deg);
-        attitude_estimator_get_rates(&sample.roll_rate_dps, &sample.pitch_rate_dps, &sample.yaw_rate_dps);
-        xQueueOverwrite(attitude_queue, &sample);
-        xTaskNotifyGive(rate_handle);
+        imu_health.last_progress_tick = xTaskGetTickCount();
+        imu_started = 1;
     }
 }
 
@@ -122,6 +151,9 @@ static void AngleControlTask(void *argument)
             xQueueOverwrite(target_queue, &target);
             if (changed) bluetooth_gain_applied();
         }
+        /* Checking the empty startup mailboxes also completes this cycle. */
+        angle_tick = xTaskGetTickCount();
+        angle_started = 1;
     }
 }
 
@@ -137,20 +169,24 @@ static void RateControlTask(void *argument)
     motor_pwm_init();
     for (;;) {
         /* Coalesce notifications. Peek the newest sample, never replay it. */
-        if (!ulTaskNotifyTake(pdTRUE, portMAX_DELAY)) continue;
-        if (xQueuePeek(target_queue, &target, 0) != pdPASS ||
-            xQueuePeek(attitude_queue, &imu, 0) != pdPASS) continue;
-        if (state.started && imu.sequence == state.last_sequence) continue;
-        changed = bluetooth_take_gain(0, &cmd);
-        if (changed) rate_set_gain(&state, &cmd, &imu);
-        if (rate_step(&state, &target, &imu, &output)) {
-            MotorCommand motors = mix_step(&output);
-            motor_pwm_write(&motors);
-            latest_rate = output;
-            latest_motors = motors;
-            rate_missed_samples = state.missed_samples;
-            if (changed) bluetooth_gain_applied();
+        uint32_t count = ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        if (!count) continue;
+        if (xQueuePeek(target_queue, &target, 0) == pdPASS &&
+            xQueuePeek(attitude_queue, &imu, 0) == pdPASS &&
+            (!state.started || imu.sequence != state.last_sequence)) {
+            changed = bluetooth_take_gain(0, &cmd);
+            if (changed) rate_set_gain(&state, &cmd, &imu);
+            if (rate_step(&state, &target, &imu, &output)) {
+                MotorCommand motors = mix_step(&output);
+                motor_pwm_write(&motors);
+                latest_rate = output;
+                latest_motors = motors;
+                rate_missed_samples = state.missed_samples;
+                if (changed) bluetooth_gain_applied();
+            }
         }
+        rate_tick = xTaskGetTickCount();
+        rate_handled += count;
     }
 }
 

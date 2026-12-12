@@ -41,6 +41,7 @@ void rtos_fault_stop(void);
 #define configGENERATE_RUN_TIME_STATS            0
 #define configUSE_CO_ROUTINES                    0
 #define INCLUDE_vTaskDelay                       1
+#define INCLUDE_xTaskDelayUntil                  1
 #define INCLUDE_vTaskSuspend                     1
 #define INCLUDE_uxTaskGetStackHighWaterMark       1
 #define INCLUDE_xTaskGetSchedulerState           1

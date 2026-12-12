@@ -28,8 +28,12 @@ flowchart TB
     classDef box fill:#ccfbf1,color:#134e4a,stroke:#0f766e
     BT["BluetoothTask · 优先级 2"] -->|外环调参| A
     BT -->|内环调参| B
-    class C,I,A,B,BT task
-    class R,S,G box
+    HT["HealthTask · 优先级 1<br/>5 ms 检查，1 s 统计"] -->|两项周期心跳正常| WD["IWDG"]
+    HT -->|Overwrite| EL[("ErrorReport · 104 B")]
+    EL -->|Receive| BT
+    HT -. LOG_READY .-> BT
+    class C,I,A,B,BT,HT task
+    class R,S,G,EL box
 ```
 
 ### 箭头对应哪些代码
@@ -62,16 +66,17 @@ flowchart TB
 ```mermaid
 flowchart TD
     A["SystemInit → main<br/>核对 72 MHz · NVIC 分组 4 · 开启 DWT"] --> B["xQueueCreateStatic + xTaskCreateStatic<br/>创建 RC 邮箱和 CRSF 任务"]
-    B --> C["创建蓝牙任务与三个调参邮箱<br/>创建姿态、目标邮箱<br/>创建内环、IMU、外环任务"]
+    B --> C["创建蓝牙任务、三个调参邮箱、日志邮箱<br/>创建姿态、目标邮箱<br/>创建内环、IMU、外环和健康任务"]
     C --> D["启动调度器 · 内核创建 Idle"]
     D --> I["IMU 初始化传感器和滤波器<br/>核对时钟并启动 TIM3、TIM2"]
     D --> R["内环初始化 TIM4"]
     D --> BT["蓝牙任务初始化 USART1 与 DMA"]
+    D --> HT["健康任务启动 IWDG，按周期巡检"]
     D --> A2["外环等待 TIM2 通知"]
     D --> U["CRSF 启动 USART2 和 DMA"]
 ```
 
-分支表示各任务自己的入口。所有句柄在启用相关中断前建立。任务栈、TCB 与邮箱均静态分配，FreeRTOS 动态分配关闭。Tick 为 1 ms。栈深度按 4 B 元素计，IMU 与 CRSF 各 512，内环、外环和蓝牙各 384，Idle 为 128。
+分支表示各任务自己的入口。所有句柄在启用相关中断前建立。任务栈、TCB 与邮箱均静态分配，FreeRTOS 动态分配关闭。Tick 为 1 ms。栈深度按 4 B 元素计，IMU 与 CRSF 各 512，内环、外环和蓝牙各 384，健康任务 256，Idle 为 128。
 
 TIM3、TIM2、USART2/DMA 的中断优先级分别为 5、6、7，满足 FromISR 数值下限 5。**中断优先级数字越小越高。** 时钟或句柄断言失败进入故障停机入口，已启用栈溢出检查。`configASSERT` 失败或 `vApplicationStackOverflowHook()` 触发时，[`rtos_fault_stop()`](Platform/FreeRTOS/Config/rtos_support.c#L3-L14) 关中断并停留在循环中，不会主动关闭 TIM4。
 
@@ -223,17 +228,43 @@ flowchart TD
     A --> B["应用增益 · 完成本轮计算<br/>Send 成功结果到共用应答邮箱"]
     B -. REPLY_READY .-> BT
     BT -->|应答事件| OK["Receive 成功结果 · SUCCESS"]
-    E --> TX["静态文本加 CRLF → DMA1 CH4 → PA9"]
-    OK --> TX
-    TX --> F["TC 或 TE 中断释放 tx_busy<br/>TE 计数 · 不通知任务"]
+    E --> W["pending_reply 暂存一条应答"]
+    OK --> W
+    W -->|空闲时优先发送| TX["静态文本加 CRLF → DMA1 CH4 → PA9"]
+    BT -->|LOG_READY| L{"空闲且无命令待处理或应答待发？"}
+    L -->|是| S["静态缓冲区格式化 13 行错误统计"]
+    L -->|否| X["丢弃本期日志"]
+    S --> TX
+    TX --> F["TC 或 TE 中断释放通道，TE 计数"]
+    F -. TX_DONE .-> BT
 ```
 
-按一问一答使用。三个静态邮箱均长 1，命令和结果取走即删除。通知使用 eSetBits，RX 中断用 FromISR，控制任务用任务版。批次满 64 B 时蓝牙任务自行设置 RX_READY 继续处理。接收异常复位组帧状态。等待应用或 TX 忙时，额外命令计数并丢弃。
+按一问一答使用。两个命令邮箱、应答邮箱和日志邮箱均为静态长度 1。通知使用 eSetBits，串口和 DMA 中断用 FromISR，业务任务用任务版。批次满 64 B 时蓝牙任务自行设置 RX_READY 继续处理。接收异常复位组帧状态。日志发送期间可接收一条命令，日志结束后再发应答。等待应用、应答待发或应答发送期间，额外命令计数并丢弃。
 
 [串口与邮箱](Master_MCU/Drivers/Communication/bluetooth.c) · [参数解析](Master_MCU/Drivers/Communication/tuning.c) · [控制任务应用点](Master_MCU/Core/control_tasks.c) · [协议与待办](CHAT_HANDOFF.md)
 
+## 9 · 健康检查与错误统计
+
+```mermaid
+flowchart TD
+    P["IMU、外环完成一轮处理<br/>包括读失败、缺输入"] --> S["HealthTask 每 5 ms 短临界区读取"]
+    E["内环、CRSF 的通知与处理进度<br/>IMU 和 RC 的有效数据时间"] --> S
+    S --> D["health_status · Keil Watch<br/>任务进度、事件停滞、数据新鲜度"]
+    S --> Q{"IMU 与外环均已完成首轮<br/>且进度年龄分别小于 10 ms、50 ms？"}
+    Q -->|是| W["刷新 IWDG"]
+    Q -->|否| N["本轮跳过刷新"]
+    S -->|每 200 次| C["临界区内复制 13 项累计量<br/>退出后计算增量"]
+    C --> L[("静态日志邮箱 · Overwrite")]
+    C -. LOG_READY .-> BT["BluetoothTask"]
+    L -->|Receive| BT
+```
+
+健康任务首次运行时配置 IWDG，名义超时 500 ms。只有 IMU 和外环的任务进度参与刷新判断。内环和 CRSF 在无待处理通知时允许长期阻塞。数据年龄分别取自 IMU 读取起点和 RC 有效帧所在的 IDLE。错误增量以相邻统计快照为准，丢弃日志后累计值仍可追溯。
+
+源码入口 · [健康检查](Master_MCU/Core/health.c) · [快照与统计字段](Master_MCU/Core/health.h) · [周期、通知与错误计数](Master_MCU/Core/control_tasks.c)
+
 ## 验证与维护
 
-源码基线已通过 Keil、ARM GCC 编译和 7 项主机回归。实际周期、优先级、栈余量、四路波形和电机反馈方向待上板验证。时序测量按用户决定暂缓。
+源码基线已通过 Keil、ARM GCC 编译和 8 项主机回归。IWDG 实际复位时间、串口并发收发、实际周期、优先级、栈余量、四路波形和电机反馈方向待上板验证。时序测量按用户决定暂缓。
 
 Codex 每完成一项大业务，核对源码并更新本页受影响的图、接口与验证状态，在交接文档保留决策历史。未定稿的业务不画成已接通的链路。

@@ -14,6 +14,7 @@
 #include <string.h>
 #ifdef QUADCOPTER_FREERTOS
 #include "rtos_support.h"
+#include "health.h"
 #if configTICK_RATE_HZ != 1000u
 #error CRSF timestamps require a 1 ms FreeRTOS tick
 #endif
@@ -31,6 +32,9 @@ static volatile uint32_t crsf_crc_error_count;
 static TaskHandle_t crsf_handle;
 static StaticTask_t crsf_cb;
 static StackType_t crsf_stack[512];
+static volatile uint32_t crsf_released;
+static uint32_t crsf_handled;
+static TickType_t crsf_progress;
 #endif
 
 static volatile uint8_t crsf_dma_buf[CRSF_DMA_BUF_SIZE];
@@ -210,6 +214,7 @@ static void notify_crsf_from_isr(void)
 {
 #ifdef QUADCOPTER_FREERTOS
     BaseType_t woken = pdFALSE;
+    ++crsf_released;
     vTaskNotifyGiveFromISR(crsf_handle, &woken);
     portYIELD_FROM_ISR(woken);
 #endif
@@ -351,8 +356,29 @@ static void CRSF_Task(void *argument)
     start_receiver(); /* The handle and scheduler are ready before IRQ enable. */
     for (;;) {
         /* One count per span or reset. Stale counts after a drop are harmless. */
-        if (ulTaskNotifyTake(pdFALSE, portMAX_DELAY) != 0u) consume_span();
+        if (ulTaskNotifyTake(pdFALSE, portMAX_DELAY) != 0u) {
+            consume_span();
+            crsf_progress = xTaskGetTickCount();
+            ++crsf_handled;
+        }
     }
+}
+
+void crsf_read_health(HealthInputs *sample)
+{
+    sample->rc.last_progress_tick = crsf_progress;
+    sample->rc.last_valid_data_tick = latest_target.valid_frame_ms;
+    sample->rc_valid = latest_target.valid;
+    sample->rc_pending = crsf_released != crsf_handled;
+}
+
+void crsf_read_errors(ErrorReport *report)
+{
+    report->total[ERR_RC_CRC] = crsf_crc_error_count;
+    report->total[ERR_RC_HW] = hardware_errors;
+    report->total[ERR_RC_AMBIGUOUS] = ambiguous_samples;
+    report->total[ERR_RC_OVERRUN] = rx_overruns;
+    report->total[ERR_RC_UNCERTAIN] = uncertain_reads;
 }
 
 static QueueHandle_t rc_queue;

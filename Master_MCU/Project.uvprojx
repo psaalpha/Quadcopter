@@ -433,6 +433,11 @@
               <FilePath>..\Platform\STM32F1\SPL\stm32f10x_dma.c</FilePath>
             </File>
             <File>
+              <FileName>stm32f10x_iwdg.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_iwdg.c</FilePath>
+            </File>
+            <File>
               <FileName>stm32f10x_dma.h</FileName>
               <FileType>5</FileType>
               <FilePath>..\Platform\STM32F1\SPL\stm32f10x_dma.h</FilePath>
@@ -566,6 +571,16 @@
               <FileName>control_tasks.c</FileName>
               <FileType>1</FileType>
               <FilePath>Core\control_tasks.c</FilePath>
+            </File>
+            <File>
+              <FileName>health.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>Core\health.h</FilePath>
+            </File>
+            <File>
+              <FileName>health.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>Core\health.c</FilePath>
             </File>
           </Files>
         </Group>
