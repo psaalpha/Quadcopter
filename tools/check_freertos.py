@@ -14,9 +14,10 @@ def main():
         expected, path = line.split('  ', 1)
         if hashlib.sha256((kernel / path).read_bytes().replace(b'\r\n', b'\n')).hexdigest() != expected:
             errors.append('vendored kernel changed: ' + path)
-    required = ['tasks.c', 'queue.c', 'list.c', 'port.c', 'rtos_support.c', 'crsf.c',
-                'control_tasks.c', 'angle_control.c', 'rate_control.c', 'mixer.c', 'motor_pwm.c', 'bluetooth.c', 'tuning.c', 'attitude_estimator.c', 'mpu6050.c']
-    for board in ['Master_MCU']:
+    common = ['main.c', 'stm32f10x_it.c', 'tasks.c', 'queue.c', 'list.c', 'port.c', 'rtos_support.c']
+    master = ['crsf.c', 'control_tasks.c', 'angle_control.c', 'rate_control.c', 'mixer.c',
+              'motor_pwm.c', 'bluetooth.c', 'tuning.c', 'attitude_estimator.c', 'mpu6050.c', 'health.c']
+    for board, required in [('Master_MCU', common + master), ('Slave_MCU', common)]:
         project = ET.parse(ROOT / board / 'Project.uvprojx')
         names = [n.text for n in project.findall('.//Files/File/FileName')]
         for name in required:

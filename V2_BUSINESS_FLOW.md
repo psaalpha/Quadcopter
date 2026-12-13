@@ -2,7 +2,7 @@
 
 [工程入口](README.md) · [交接与历史记录](CHAT_HANDOFF.md) · [PWM 初版 7d2dbec](https://github.com/psaalpha/Quadcopter/tree/7d2dbec912543aa438c2c928ea10295bb3e1ac12)
 
-**已实现到 TIM4 四路 CCR 写入。默认 PB6–PB9 保持低电平，尚未上板验证。** 本页只画 Master 当前源码。未设遥控解锁通道。失联处置和主从通信待设计。
+**主机已实现到 TIM4 四路 CCR 写入。默认 PB6–PB9 保持低电平，尚未上板验证。** 第 1～9 节描述 Master，第 10 节描述 Slave 的独立启动流程。未设遥控解锁通道。失联处置和主从通信待设计。
 
 ## 1 · 系统总图
 
@@ -262,6 +262,23 @@ flowchart TD
 健康任务首次运行时配置 IWDG，名义超时 500 ms。只有 IMU 和外环的任务进度参与刷新判断。内环和 CRSF 在无待处理通知时允许长期阻塞。数据年龄分别取自 IMU 读取起点和 RC 有效帧所在的 IDLE。错误增量以相邻统计快照为准，丢弃日志后累计值仍可追溯。
 
 源码入口 · [健康检查](Master_MCU/Core/health.c) · [快照与统计字段](Master_MCU/Core/health.h) · [周期、通知与错误计数](Master_MCU/Core/control_tasks.c)
+
+## 10 · Slave 基础启动
+
+```mermaid
+flowchart TD
+    A["STM32F103C8 复位"] --> B["启动文件调用 SystemInit"]
+    B --> C["main · SystemCoreClockUpdate"]
+    C --> D{"系统时钟为 72 MHz？"}
+    D -->|否| F["rtos_fault_stop"]
+    D -->|是| E["NVIC 分组 4"]
+    E --> G["vTaskStartScheduler"]
+    G --> H["静态 Idle 任务 · 优先级 0"]
+    G -->|调度器返回| F
+    T["FreeRTOS Cortex-M3 端口<br/>SysTick 1 ms · SVC · PendSV"] -.-> H
+```
+
+[从机入口](Slave_MCU/Core/main.c) 只启动内核。Idle 栈为 128 个 32 位元素。主从共用 [FreeRTOSConfig.h](Platform/FreeRTOS/Config/FreeRTOSConfig.h)，分别编译、链接，各自拥有独立的内核状态。第 3 节的从机接线说明沿用旧版硬件，V2 从机业务待设计。
 
 ## 验证与维护
 

@@ -10,10 +10,11 @@ from pathlib import Path
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-PROJECTS = (REPOSITORY_ROOT / "Master_MCU" / "Project.uvprojx",)
+PROJECTS = tuple(REPOSITORY_ROOT / board / "Project.uvprojx" for board in ("Master_MCU", "Slave_MCU"))
 REQUIRED_FILES = (
     "README.md", "CHAT_HANDOFF.md", "CODEX_AUDIT_REPORT.md",
     "Master_MCU/Core/main.c", "Master_MCU/Drivers/Communication/crsf.c",
+    "Slave_MCU/Core/main.c",
     "tests/host/test_crsf_io.c",
 )
 
@@ -83,11 +84,10 @@ def validate_keil_project(project: Path) -> list[str]:
                 f"missing include directory: {raw_path}"
             )
 
-    if project.parent.name == "Master_MCU":
-        for node in root.iter():
-            if (node.tag in ("IROM", "OCR_RVCT4") and int(node.findtext("StartAddress") or "0", 0) == 0x08000000 and
-                    int(node.findtext("Size") or "0", 0) > 0xF800):
-                errors.append("IROM must reserve configuration flash at 0x0800F800")
+    for node in root.iter():
+        if (node.tag in ("IROM", "OCR_RVCT4") and int(node.findtext("StartAddress") or "0", 0) == 0x08000000 and
+                int(node.findtext("Size") or "0", 0) > 0xF800):
+            errors.append(f"{project.parent.name}: IROM must reserve configuration flash at 0x0800F800")
     return errors
 
 

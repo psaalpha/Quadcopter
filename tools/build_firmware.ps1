@@ -5,7 +5,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
-$targets = @("Master_MCU")
+$targets = @("Master_MCU", "Slave_MCU")
 
 if (-not (Test-Path -LiteralPath $KeilPath -PathType Leaf)) {
     throw "Keil executable not found: $KeilPath"
@@ -73,4 +73,4 @@ foreach ($target in $targets) {
     Invoke-FirmwareBuild -TargetDirectory $target
 }
 
-Write-Host "Master firmware passed with zero errors and zero warnings."
+Write-Host "Master and Slave firmware passed with zero errors and zero warnings."

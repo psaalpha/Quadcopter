@@ -14,9 +14,13 @@ CRSF 和 IMU 分别发布最新输入。100 Hz 外环发布目标角速度和基
 - [CRSF 接收与目标生成](Master_MCU/Drivers/Communication/crsf.c)
 - [通道与校准配置](Master_MCU/BSP/board_config.h)
 
+## 从机基础工程
+
+[Slave 启动入口](Slave_MCU/Core/main.c) 与主机共用 Platform 中的 CMSIS、SPL 和静态 FreeRTOS 配置。STM32F103C8 启动后核对 72 MHz 时钟，配置 NVIC 分组 4，启动 1 ms Tick 调度器。当前只有内核 Idle 任务，业务任务数为 0。
+
 ## 构建与测试
 
-Keil µVision / ARMCC5 打开 [Project.uvprojx](Master_MCU/Project.uvprojx)。使用 Arm GNU Toolchain 时运行 `python tools/build_gcc.py`。固件位于 `build/firmware-gcc/Master_MCU/`。
+Keil µVision / ARMCC5 分别打开 [Master 工程](Master_MCU/Project.uvprojx) 或 [Slave 工程](Slave_MCU/Project.uvprojx)。使用 Arm GNU Toolchain 时运行 `python tools/build_gcc.py` 构建两端，或通过 `--target Master_MCU`、`--target Slave_MCU` 单独构建。固件按板名分别保存在 `build/firmware-gcc/` 下。
 
 Linux 或 WSL 中运行寄存器模型回归。
 

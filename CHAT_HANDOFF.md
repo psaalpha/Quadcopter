@@ -4,7 +4,15 @@
 
 [V2 业务框图 · 系统总图、任务通信与输出边界](V2_BUSINESS_FLOW.md)。由 Codex 在每项大业务完成时随源码更新，并核对渲染与验证状态。
 
-## 当前范围 · 2026-12-12 · HealthTask 与周期错误日志
+## 当前范围 · 2026-12-13 · Slave 基础工程
+
+已建立独立 [Keil 工程](Slave_MCU/Project.uvprojx) 和 [main](Slave_MCU/Core/main.c)。芯片沿用 STM32F103C8。两端复用 Platform 的 CMSIS、SPL、FreeRTOS 静态配置和异常停机入口，工程和固件各自独立。启动时核对系统时钟 72 MHz、配置 NVIC 分组 4，再启动调度器。SVC、PendSV、1 ms SysTick 由 Cortex-M3 端口接管。
+
+当前从机业务任务数为 0，仅运行内核静态 Idle 任务。旧版采集、显示和通信等业务待逐项设计。构建脚本默认编译两端，单独构建从机可用 `python tools/build_gcc.py --target Slave_MCU`。
+
+同源码临时副本中，主从 Keil 各 0 错误、0 警告，ARM GCC 均通过链接及向量检查。从机 GCC 映像 2840 B，RAM 占用 2456 B（含链接器预留）。已检查从机符号和入口反汇编。现有 8 项主机回归通过。尚待从机上板核对 Tick 和 Idle 调度。
+
+## 2026-12-12 · HealthTask 与周期错误日志
 
 - **调度与启动**　[HealthTask](Master_MCU/Core/health.c) 静态栈 256 个元素，优先级 1，按 1 ms Tick 用 `xTaskDelayUntil` 每 5 ms 检查。任务首次运行启动 IWDG，32 分频、重载 624，按 40 kHz LSI 计算名义 500 ms。配置同步后首次装载，之后须等 IMU 与外环各完成至少一轮。若 HealthTask 从未获得首次调度，软件看门狗启动路径也无法执行。
 - **喂狗条件**　IMU 和外环的任务进度超时阈值统一为各自周期的 5 倍。IMU 为 2 × 5 = 10 ms，外环为 10 × 5 = 50 ms。按距上次完成处理的时间判断，达到阈值即超时。两项均正常才喂狗。IMU 完成读取失败处理、外环完成缺输入检查也算任务推进。复位前若两者恢复，下一次检查可继续喂狗。
