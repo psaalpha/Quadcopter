@@ -14,9 +14,11 @@ CRSF 和 IMU 分别发布最新输入。100 Hz 外环发布目标角速度和基
 - [CRSF 接收与目标生成](Master_MCU/Drivers/Communication/crsf.c)
 - [通道与校准配置](Master_MCU/BSP/board_config.h)
 
-## 从机基础工程
+## 从机电池采集
 
-[Slave 启动入口](Slave_MCU/Core/main.c) 与主机共用 Platform 中的 CMSIS、SPL 和静态 FreeRTOS 配置。STM32F103C8 启动后核对 72 MHz 时钟，配置 NVIC 分组 4，启动 1 ms Tick 调度器。当前只有内核 Idle 任务，业务任务数为 0。
+[Slave 启动入口](Slave_MCU/Core/main.c) 与主机共用 Platform 中的 CMSIS、SPL 和静态 FreeRTOS 配置。STM32F103C8 核对 72 MHz 时钟，配置 NVIC 分组 4，创建静态邮箱和 [BatteryTask](Slave_MCU/Core/battery.c)，启动 1 ms Tick 调度器。当前从机仅有这一个业务任务。
+
+每 50 ms 通过 PB1、ADC1 和 DMA1 通道 1 采集 16 点，去极值后换算电压，直接驱动 PA3 低压蜂鸣器并发布 [BatteryData](Slave_MCU/Core/battery.h)。显示、主从上报和从机健康任务待接入。电压精度、报警极性和采样时序待上板验证。
 
 ## 构建与测试
 

@@ -1,4 +1,5 @@
 #include "rtos_support.h"
+#include "battery.h"
 
 int main(void)
 {
@@ -6,6 +7,7 @@ int main(void)
     SystemCoreClockUpdate();
     configASSERT(SystemCoreClock == 72000000u);
     NVIC_PriorityGroupConfig(NVIC_PriorityGroup_4);
+    battery_create_task();
 
     /* The kernel supplies static storage for its idle task. */
     vTaskStartScheduler();

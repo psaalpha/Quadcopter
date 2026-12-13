@@ -2,7 +2,7 @@
 
 [工程入口](README.md) · [交接与历史记录](CHAT_HANDOFF.md) · [PWM 初版 7d2dbec](https://github.com/psaalpha/Quadcopter/tree/7d2dbec912543aa438c2c928ea10295bb3e1ac12)
 
-**主机已实现到 TIM4 四路 CCR 写入。默认 PB6–PB9 保持低电平，尚未上板验证。** 第 1～9 节描述 Master，第 10 节描述 Slave 的独立启动流程。未设遥控解锁通道。失联处置和主从通信待设计。
+**主机已实现到 TIM4 四路 CCR 写入。默认 PB6–PB9 保持低电平，尚未上板验证。** 第 1～9 节描述 Master，第 10～11 节描述 Slave 启动与电池采集。未设遥控解锁通道。失联处置和主从通信待设计。
 
 ## 1 · 系统总图
 
@@ -263,7 +263,7 @@ flowchart TD
 
 源码入口 · [健康检查](Master_MCU/Core/health.c) · [快照与统计字段](Master_MCU/Core/health.h) · [周期、通知与错误计数](Master_MCU/Core/control_tasks.c)
 
-## 10 · Slave 基础启动
+## 10 · Slave 启动
 
 ```mermaid
 flowchart TD
@@ -272,16 +272,54 @@ flowchart TD
     C --> D{"系统时钟为 72 MHz？"}
     D -->|否| F["rtos_fault_stop"]
     D -->|是| E["NVIC 分组 4"]
-    E --> G["vTaskStartScheduler"]
+    E --> Q["创建长度 1 的静态邮箱 BatteryData<br/>创建静态 BatteryTask"]
+    Q --> G["vTaskStartScheduler"]
     G --> H["静态 Idle 任务 · 优先级 0"]
+    G --> B1["BatteryTask · 优先级 2<br/>PA3 预置高电平 · PB1 模拟输入<br/>初始化 DMA 与中断"]
     G -->|调度器返回| F
-    T["FreeRTOS Cortex-M3 端口<br/>SysTick 1 ms · SVC · PendSV"] -.-> H
+    T["FreeRTOS Cortex-M3 端口<br/>SysTick 1 ms · SVC · PendSV"] -.-> G
+    classDef task fill:#dbeafe,color:#172554,stroke:#2563eb
+    class B1 task
 ```
 
-[从机入口](Slave_MCU/Core/main.c) 只启动内核。Idle 栈为 128 个 32 位元素。主从共用 [FreeRTOSConfig.h](Platform/FreeRTOS/Config/FreeRTOSConfig.h)，分别编译、链接，各自拥有独立的内核状态。第 3 节的从机接线说明沿用旧版硬件，V2 从机业务待设计。
+[从机入口](Slave_MCU/Core/main.c) 在调度器启动前建立邮箱和任务句柄。BatteryTask 与 Idle 各有 128 个 32 位栈元素。主从共用 [FreeRTOSConfig.h](Platform/FreeRTOS/Config/FreeRTOSConfig.h)，分别编译、链接，各自拥有独立的内核状态。第 3 节的从机舵机和校准接线沿用旧版硬件，V2 尚未接入。
+
+## 11 · 从机电池采集、报警与静态邮箱
+
+```mermaid
+flowchart TD
+    B["BatteryTask · 首轮立即开始<br/>后续 xTaskDelayUntil 每 50 ms"] --> R{"ADC 已就绪？"}
+    R -->|否| C["初始化 ADC1 并校准"]
+    C -->|校准失败| CF["累计 calibration_errors"]
+    C -->|成功| S["重装 CNDTR = 16 · 开启 DMA<br/>软件触发一次 ADC 扫描"]
+    R -->|是| S
+    S --> A["PB1 · ADC1_IN9 × 16<br/>12 MHz · 非连续模式"]
+    A --> D["DMA1 通道 1 · Normal<br/>16 个半字 → 静态数组"]
+    D --> I["TC / TE 中断 · 优先级 8<br/>清标志 · xTaskNotifyFromISR + eSetBits"]
+    S --> W["xTaskNotifyWait · 最多 5 Tick"]
+    I -. portYIELD_FROM_ISR .-> W
+    W -->|仅 TC| V["去掉最高和最低各一点<br/>14 点均值 ÷ 4095 × 3.30 × 4"]
+    W -->|TE 优先或超时| E["累计对应错误 · 停止本轮<br/>清挂起和残留通知 · 下轮重新校准"]
+    CF --> X["保留电压和时间戳<br/>valid 和 low_battery 清零"]
+    E --> X
+    V --> Y["更新电压 · 大于 0.5 V 才有效并刷新时间戳<br/>有效且低于 10.50 V 才置低压标志"]
+    X --> P["从机 PA3 · 低压拉低鸣响，其余置高"]
+    Y --> P
+    P --> O["xQueueOverwrite · 发布本轮快照"]
+    O --> M[("BatteryData · 长度 1<br/>voltage · timestamp · valid · low_battery")]
+    O -->|等待下一周期| B
+    classDef task fill:#dbeafe,color:#172554,stroke:#2563eb
+    classDef box fill:#ccfbf1,color:#134e4a,stroke:#0f766e
+    class B,W task
+    class M box
+```
+
+**谁唤醒谁**　任务按 50 ms 周期发起采样，DMA 中断只通知本轮结果。禁用 HT，TC 和 TE 同时出现按错误处理。DMA 硬件仲裁优先级 Low 与 NVIC 抢占优先级 8 分别控制数据搬运和中断响应。蜂鸣器由任务直接驱动。
+
+**如何读取**　[BatteryTask](Slave_MCU/Core/battery.c) 是唯一写入者。每轮都发布一份[四字段快照](Slave_MCU/Core/battery.h)。首轮发布前 `battery_peek(&data)` 返回 `pdFAIL`，之后调用 `xQueuePeek(..., 0)` 复制快照且不移除。读到快照仍需检查 `valid`。显示、主从上报和健康监测尚未接入。
 
 ## 验证与维护
 
-源码基线已通过 Keil、ARM GCC 编译和 8 项主机回归。IWDG 实际复位时间、串口并发收发、实际周期、优先级、栈余量、四路波形和电机反馈方向待上板验证。时序测量按用户决定暂缓。
+两端已通过 Keil、ARM GCC 编译和 9 项 Linux 回归。电池电压精度、蜂鸣器极性、DMA 唤醒与超时恢复、IWDG 实际复位时间、串口并发收发、实际周期、优先级、栈余量、四路波形和电机反馈方向待上板验证。整体时序分析暂缓。
 
 Codex 每完成一项大业务，核对源码并更新本页受影响的图、接口与验证状态，在交接文档保留决策历史。未定稿的业务不画成已接通的链路。

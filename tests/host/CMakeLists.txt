@@ -15,6 +15,13 @@ target_include_directories(health_test PRIVATE ../../Master_MCU/Core)
 target_compile_options(health_test PRIVATE -Wall -Wextra -Werror -pedantic -UNDEBUG)
 add_test(NAME health COMMAND health_test)
 
+add_executable(battery_test test_battery.c)
+target_include_directories(battery_test PRIVATE ../../Slave_MCU/Core
+    ../../Platform/FreeRTOS/Config ../../Platform/FreeRTOS/Kernel/include
+    ../../Platform/FreeRTOS/Kernel/portable/GCC/ARM_CM3)
+target_compile_options(battery_test PRIVATE -Wall -Wextra -Werror -pedantic -UNDEBUG)
+add_test(NAME battery COMMAND battery_test)
+
 add_executable(angle_control_test test_angle_control.c ../../Master_MCU/Control/angle_control.c)
 add_executable(yaw_estimator_test test_yaw_estimator.c ../../Master_MCU/Control/attitude_estimator.c
     ../../Master_MCU/Control/kalman_filter.c)

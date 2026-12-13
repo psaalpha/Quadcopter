@@ -15,7 +15,7 @@ PERIPHERAL_VECTORS = {
         ('DMA1_Channel6_IRQHandler', 32), ('TIM2_IRQHandler', 44),
         ('TIM3_IRQHandler', 45), ('USART1_IRQHandler', 53), ('USART2_IRQHandler', 54),
     ],
-    'Slave_MCU': [],
+    'Slave_MCU': [('DMA1_Channel1_IRQHandler', 27)],
 }
 def run(args):
     result=subprocess.run([str(a) for a in args],cwd=ROOT,text=True,capture_output=True)
