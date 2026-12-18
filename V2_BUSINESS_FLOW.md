@@ -2,7 +2,7 @@
 
 [工程入口](README.md) · [交接与历史记录](CHAT_HANDOFF.md) · [PWM 初版 7d2dbec](https://github.com/psaalpha/Quadcopter/tree/7d2dbec912543aa438c2c928ea10295bb3e1ac12)
 
-**主机已实现到 TIM4 四路 CCR 写入。默认 PB6–PB9 保持低电平，尚未上板验证。** 第 1～9 节描述 Master，第 10～12 节描述 Slave 启动、电池与气压采集。未设遥控解锁通道。失联处置和主从通信待设计。
+**主机已实现到 TIM4 四路 CCR 写入。默认 PB6–PB9 保持低电平，尚未上板验证。** 第 1～9 节描述 Master，第 10～13 节描述 Slave 启动、电池、气压与磁场采集。未设遥控解锁通道。失联处置和主从通信待设计。
 
 ## 1 · 系统总图
 
@@ -113,7 +113,7 @@ flowchart TD
     C6 -->|否| M1["Master PA5 高 → Slave PA8 检测上升沿<br/>完整低脉冲触发一次校准请求"]
 ```
 
-[Master 实现](Master_MCU/Drivers/Communication/crsf.c)在启动接收前将 PA0、PA5 初始化为高电平推挽输出。每份有效帧在 CRSF 任务中直接更新两路 GPIO，无单独周期。USART2 IDLE 正常唤醒，USART 错误和 DMA TE 异常仍可唤醒，HT/TC 只读状态标志。CH5 跟随当前档位。CH6 在 Master 端无油门或锁定条件，旧版 Slave 仅在磁力计可用且校准空闲时接受请求。触发路径复用旧版 GPIO 接线，实机联动待验证。
+[Master 实现](Master_MCU/Drivers/Communication/crsf.c)在启动接收前将 PA0、PA5 初始化为高电平推挽输出。每份有效帧在 CRSF 任务中直接更新两路 GPIO，无单独周期。USART2 IDLE 正常唤醒，USART 错误和 DMA TE 异常仍可唤醒，HT/TC 只读状态标志。CH5 跟随当前档位。CH6 在 Master 端无油门或锁定条件，V2 Slave 完成磁力计初始化后启用 PA8，校准期间忽略重复请求，详见第 13 节。CH5 舵机从机端尚未接入，实机联动待验证。
 
 ### DMA 一直在写，CPU 怎么确认复制有效？
 
@@ -272,18 +272,19 @@ flowchart TD
     C --> D{"系统时钟为 72 MHz？"}
     D -->|否| F["rtos_fault_stop"]
     D -->|是| E["NVIC 分组 4"]
-    E --> Q["静态创建 BatteryTask 和 BarometerTask<br/>各自配一个长度 1 的静态邮箱"]
+    E --> Q["静态创建电池、气压和磁力计任务<br/>各自配一个长度 1 的静态邮箱"]
     Q --> G["vTaskStartScheduler"]
     G --> H["静态 Idle 任务 · 优先级 0"]
     G --> B1["BatteryTask · 优先级 2<br/>PA3 预置高电平 · PB1 模拟输入<br/>初始化 DMA 与中断"]
     G --> B2["BarometerTask · 优先级 3<br/>SPI1 · PA4–PA7<br/>初始化 BMP390"]
+    G --> B3["MagnetometerTask · 优先级 4<br/>PB10、PB11 软件 I²C · PA8 校准输入"]
     G -->|调度器返回| F
     T["FreeRTOS Cortex-M3 端口<br/>SysTick 1 ms · SVC · PendSV"] -.-> G
     classDef task fill:#dbeafe,color:#172554,stroke:#2563eb
-    class B1,B2 task
+    class B1,B2,B3 task
 ```
 
-[从机入口](Slave_MCU/Core/main.c) 在调度器启动前建立邮箱和任务句柄。BatteryTask 与 Idle 各有 128 个 32 位栈元素。主从共用 [FreeRTOSConfig.h](Platform/FreeRTOS/Config/FreeRTOSConfig.h)，分别编译、链接，各自拥有独立的内核状态。第 3 节的从机舵机和校准接线沿用旧版硬件，V2 尚未接入。
+[从机入口](Slave_MCU/Core/main.c) 在调度器启动前建立邮箱和任务句柄。BatteryTask 与 Idle 各有 128 个 32 位栈元素。主从共用 [FreeRTOSConfig.h](Platform/FreeRTOS/Config/FreeRTOSConfig.h)，分别编译、链接，各自拥有独立的内核状态。气压计和磁力计各有 256 个 32 位栈元素。
 
 ## 11 · 从机电池采集、报警与静态邮箱
 
@@ -349,8 +350,44 @@ flowchart TD
 
 **邮箱**　初始化失败时也会覆盖无效快照。消费者可用 [barometer_peek](Slave_MCU/Core/barometer.h) 非阻塞读取，再检查 valid 和时间戳。高度以 101325 Pa 为基准，未做起飞点置零。尚未连接显示或主从通信。
 
+## 13 · 从机 QMC5883P 采集、校准与保存
+
+```mermaid
+flowchart TD
+    A["启动 · 读取两页校准记录<br/>无有效记录则用零偏移和单位缩放"] --> B{"软件 I²C 初始化成功？"}
+    B -->|否| R["累计初始化错误 · 延时 1 秒"] --> B
+    B -->|是| C["启用 PA8 双边沿 EXTI · 抢占优先级 8"]
+    P["主机 PA5 → 从机 PA8<br/>下降沿后上升沿，校准中忽略"] --> I["ISR 只置 calibration_pending<br/>不唤醒任务"]
+    C --> D["MagnetometerTask · 10 ms 周期<br/>短临界区取走请求，有请求则开始计时"]
+    I -.-> D
+    D --> E["读 0x09 · DRDY 且无溢出时<br/>连续读 0x01～0x06，末字节 NACK"]
+    E --> F{"calibrating？"}
+    F -->|否| G{"有新样本？"}
+    G -->|是| H["三轴减偏移、乘缩放、限幅<br/>atan2 算水平航向"] --> Q["xQueueOverwrite · 长度 1 静态邮箱<br/>X、Y、Z 和水平航向"]
+    Q -.-> V["magnetometer_peek · 零等待<br/>后续消费者待设计"]
+    Q --> T
+    G -->|否| T
+    F -->|是| K{"已满 20 秒？"}
+    K -->|否| L["仅新样本计数并更新三轴极值<br/>邮箱保持不变"] --> T
+    K -->|是| M{"样本数、半跨度和参数合格？"}
+    M -->|是| N["立即擦写另一页 · 读回比较<br/>最后提交标识并校验 CRC"]
+    N -->|成功| O["启用新参数"]
+    M -->|否| X["保留原参数 · 计对应错误"]
+    N -->|失败| X
+    X --> Y["结束校准 · 下个新样本恢复发布"]
+    O --> Y
+    Y --> T["短临界区更新任务完成 Tick<br/>仅新样本更新采集 Tick"]
+    T --> Z["xTaskDelayUntil · 10 ms"] --> D
+    classDef task fill:#dbeafe,color:#172554,stroke:#2563eb
+    class D,T,Z task
+```
+
+**采集与共享**　[任务](Slave_MCU/Core/magnetometer.c) 独占[软件 I²C](Slave_MCU/Drivers/Sensors/QMC5883P/qmc5883p.c)。PB10 为 SCL，PB11 为 SDA，开漏并需外部上拉。器件地址 0x2C，标称 50 Hz。总线传输允许抢占。未就绪时仅完成轮询，溢出和总线错误分别计数。时间戳与错误计数独立于邮箱，校准期间仍可更新采集 Tick，不能用它判断邮箱是否更新。
+
+**校准和保存**　转动三轴收集至少 40 个有效样本。每轴半跨度至少 50 counts。即使没有新样本，任务也在满 20 秒时结束采集。[双页保存](Slave_MCU/Drivers/Sensors/QMC5883P/mag_storage.c) 由本任务同步执行。联调时由用户评估擦写对实时性的影响，再决定保存条件，见[交接待做](CHAT_HANDOFF.md)。
+
 ## 验证与维护
 
-两端已通过 Keil、ARM GCC 编译，Linux 回归 10 项通过。气压计 SPI 波形和实际更新率、电池电压精度、蜂鸣器极性、DMA 唤醒与超时恢复、IWDG 实际复位时间、串口并发收发、实际周期、优先级、栈余量、四路波形和电机反馈方向待上板验证。整体时序分析暂缓。
+两端已通过 Keil、ARM GCC 编译，Linux 回归 12 项通过。磁力计总线时序、轴向、校准触发、掉电恢复和 Flash 擦写影响待上板验证。气压计 SPI 波形和实际更新率、电池电压精度、蜂鸣器极性、DMA 唤醒与超时恢复、IWDG 实际复位时间、串口并发收发、实际周期、优先级、栈余量、四路波形和电机反馈方向待上板验证。整体时序分析暂缓。
 
 Codex 每完成一项大业务，核对源码并更新本页受影响的图、接口与验证状态，在交接文档保留决策历史。未定稿的业务不画成已接通的链路。

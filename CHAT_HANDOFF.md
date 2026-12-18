@@ -1,12 +1,26 @@
 # FreeRTOS V2 · 工程交接
 
+**待做 · 系统接近联调时提醒用户亲自设计 Flash 保存时机。** 当前校准成功立即同步擦写，尚无运行状态限制。等从机采集和主从通信基本搭好，在拆桨、断开电调的台架上用 GPIO 和逻辑分析仪测保存耗时，对比 Tick、任务间隔及通信丢帧，结合看门狗余量决定允许保存的条件、是否延后写入及如何协调各任务。本阶段不增加状态机或独立保存任务。
+
 **待分析 · 自动定高与水平位置辅助**　等 Master 接通从机测距、光流数据后再评估。自动介入与退出条件、油门杆含义均未定稿，暂不实现。
 
 **待做 · 从机状态上报与主机周期日志**　从机业务确定后，在设计主从通信时统一梳理各模块需要上报的状态和错误计数，再确定主机日志字段、单位和更新周期。电池部分先列入电压、数据有效标志和低压标志。其他字段与帧格式待定。主机日志应能区分从机数据无效和主从链路未更新。
 
 [V2 业务框图 · 系统总图、任务通信与输出边界](V2_BUSINESS_FLOW.md)。由 Codex 在每项大业务完成时随源码更新，并核对渲染与验证状态。
 
-## 当前范围 · 2026-12-18 · 从机 BMP390 气压计
+## 当前范围 · 从机 QMC5883P 磁力计
+
+**编译通过，待上板验证。** 从机第三个静态业务任务 [MagnetometerTask](Slave_MCU/Core/magnetometer.c) 暂定优先级 4、栈 256 words，Keil 任务名 `Magnet`。电池、气压和主机代码保持不变。
+
+- **采集**　[软件 I²C](Slave_MCU/Drivers/Sensors/QMC5883P/qmc5883p.c) 独占 PB10/PB11，开漏、需外部上拉。DWT 微秒延时允许抢占。初始化失败每秒重试。正常模式 50 Hz，任务用 `xTaskDelayUntil` 每 10 ms 查询一次，仅 DRDY 且无溢出才读三轴。
+- **发布与健康**　[静态邮箱](Slave_MCU/Core/magnetometer.h) 只含 `mag_x/y/z` 和 `heading_deg`。水平航向沿用传感器坐标系，未做倾斜补偿或主机 Yaw 融合。短临界区分别维护每轮完成的 `last_progress_tick`、成功采集的 `last_valid_data_tick`。校准时后者可更新，邮箱不更新。后续上报需区分正在校准、是否已有校准参数与数据新鲜度。无效或未就绪时 Peek 仍可能读到旧数据。
+- **触发和校准**　PA8 双边沿 EXTI，抢占优先级 8。完整低脉冲置请求标志，任务在下轮取走。校准中忽略重复触发。20 秒内转动三个轴，至少 40 个有效样本，每轴半跨度至少 50 counts。取极值中点为偏移，平均半跨度除以单轴半跨度为缩放系数。校验或保存失败继续使用原参数。
+- **保存**　[双页记录](Slave_MCU/Drivers/Sensors/QMC5883P/mag_storage.c) 使用 0x0800F800 和 0x0800FC00。只擦目标页，写内容、读回比较、最后写标识，启动按 CRC 和代次选择有效记录。无记录时偏移为 0、缩放为 1。按 [QST 手册第 16～17 页](https://www.qstcorp.com/upload/pdf/202512/13-52-19%20QMC5883P%20Datasheet%20Rev.E.pdf#page=17)，±2 G 对应 0x0B 的位 3:2 为 11，写 0x0C。旧版写 0x30，量程不同，V2 使用新版本号 0x2002，首次请重新校准。两页与旧固件共用，重新保存会逐步覆盖旧记录，整片擦除也会清除参数。
+- **调试**　Watch 观察 `calibrating`、`samples`、`active`、`mag_init_errors`、`mag_io_errors`、`mag_overflows`、`calibration_successes`、`calibration_errors` 和 `flash_errors`。上板核对 PB10/PB11 上拉与波形、10 ms 查询和约 20 ms 新数据、PA8 脉冲、三轴方向、栈余量以及断电重启加载。
+
+**验证记录**　同源码临时副本中，主从 Keil 各 0 错误、0 警告，ARM GCC 均通过链接与向量检查。从机 GCC Flash 22324 B，RAM 6216 B（含链接器预留）。Linux 回归 12/12 通过。[总线测试](tests/host/test_qmc_bus.c) 模拟 GPIO，检查初始化和读写位序、ACK/NACK、状态及错误分支。[校准与存储测试](tests/host/test_magnetometer.c) 覆盖触发、Tick 回绕、样本不足、写失败回退、代次回绕、旧格式拒绝及 CRC 损坏。模拟失败不代表真实掉电或调度验证通过。
+
+## 历史范围 · 2026-12-18 · 从机 BMP390 气压计
 
 **编译通过，待上板验证。** 从机现有 [BatteryTask](Slave_MCU/Core/battery.c) 和 [BarometerTask](Slave_MCU/Core/barometer.c)。后者优先级 3、静态栈 256 words，调试器任务名为 `Barometer`。两者分别独占外设和邮箱。主机业务保持不变。
 

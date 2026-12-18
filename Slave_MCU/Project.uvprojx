@@ -338,7 +338,7 @@
               <MiscControls />
               <Define>USE_STDPERIPH_DRIVER,QUADCOPTER_FREERTOS</Define>
               <Undefine />
-              <IncludePath>.\Core;.\Drivers\Sensors\BMP390;..\Platform\STM32F1\CMSIS;..\Platform\STM32F1\SPL;..\Platform\FreeRTOS\Config;..\Platform\FreeRTOS\Kernel\include;..\Platform\FreeRTOS\Kernel\portable\RVDS\ARM_CM3</IncludePath>
+              <IncludePath>.\Core;.\Drivers\Sensors\QMC5883P;..\Platform\STM32F1\System;.\Drivers\Sensors\BMP390;..\Platform\STM32F1\CMSIS;..\Platform\STM32F1\SPL;..\Platform\FreeRTOS\Config;..\Platform\FreeRTOS\Kernel\include;..\Platform\FreeRTOS\Kernel\portable\RVDS\ARM_CM3</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -477,6 +477,36 @@
               <FileType>5</FileType>
               <FilePath>..\Platform\STM32F1\SPL\stm32f10x_spi.h</FilePath>
             </File>
+            <File>
+              <FileName>stm32f10x_exti.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_exti.c</FilePath>
+            </File>
+            <File>
+              <FileName>stm32f10x_exti.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_exti.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32f10x_flash.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_flash.c</FilePath>
+            </File>
+            <File>
+              <FileName>stm32f10x_flash.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_flash.h</FilePath>
+            </File>
+            <File>
+              <FileName>Delay.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Platform\STM32F1\System\Delay.c</FilePath>
+            </File>
+            <File>
+              <FileName>Delay.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Platform\STM32F1\System\Delay.h</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -521,6 +551,16 @@
               <FileName>barometer.h</FileName>
               <FileType>5</FileType>
               <FilePath>Core\barometer.h</FilePath>
+            </File>
+            <File>
+              <FileName>magnetometer.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>Core\magnetometer.c</FilePath>
+            </File>
+            <File>
+              <FileName>magnetometer.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>Core\magnetometer.h</FilePath>
             </File>
           </Files>
         </Group>
@@ -581,6 +621,31 @@
               <FileName>bmp3_defs.h</FileName>
               <FileType>5</FileType>
               <FilePath>Drivers\Sensors\BMP390\bmp3_defs.h</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Drivers / QMC5883P</GroupName>
+          <Files>
+            <File>
+              <FileName>qmc5883p.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>Drivers\Sensors\QMC5883P\qmc5883p.c</FilePath>
+            </File>
+            <File>
+              <FileName>qmc5883p.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>Drivers\Sensors\QMC5883P\qmc5883p.h</FilePath>
+            </File>
+            <File>
+              <FileName>mag_storage.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>Drivers\Sensors\QMC5883P\mag_storage.c</FilePath>
+            </File>
+            <File>
+              <FileName>mag_storage.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>Drivers\Sensors\QMC5883P\mag_storage.h</FilePath>
             </File>
           </Files>
         </Group>

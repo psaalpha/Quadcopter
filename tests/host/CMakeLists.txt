@@ -30,6 +30,21 @@ target_compile_options(barometer_test PRIVATE -Wall -Wextra -Werror -pedantic -U
 target_link_libraries(barometer_test PRIVATE m)
 add_test(NAME barometer COMMAND barometer_test)
 
+add_executable(magnetometer_test test_magnetometer.c)
+target_include_directories(magnetometer_test PRIVATE ../../Slave_MCU/Core
+    ../../Slave_MCU/Drivers/Sensors/QMC5883P
+    ../../Platform/FreeRTOS/Config ../../Platform/FreeRTOS/Kernel/include
+    ../../Platform/FreeRTOS/Kernel/portable/GCC/ARM_CM3)
+target_compile_options(magnetometer_test PRIVATE -Wall -Wextra -Werror -pedantic -UNDEBUG)
+target_link_libraries(magnetometer_test PRIVATE m)
+add_test(NAME magnetometer COMMAND magnetometer_test)
+
+add_executable(qmc_bus_test test_qmc_bus.c)
+target_include_directories(qmc_bus_test PRIVATE ../../Slave_MCU/Drivers/Sensors/QMC5883P
+    ../../Platform/FreeRTOS/Config ../../Platform/STM32F1/System)
+target_compile_options(qmc_bus_test PRIVATE -Wall -Wextra -Werror -pedantic -UNDEBUG)
+add_test(NAME qmc_bus COMMAND qmc_bus_test)
+
 add_executable(angle_control_test test_angle_control.c ../../Master_MCU/Control/angle_control.c)
 add_executable(yaw_estimator_test test_yaw_estimator.c ../../Master_MCU/Control/attitude_estimator.c
     ../../Master_MCU/Control/kalman_filter.c)
