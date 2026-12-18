@@ -1,5 +1,6 @@
 #include "rtos_support.h"
 #include "battery.h"
+#include "barometer.h"
 
 int main(void)
 {
@@ -8,6 +9,7 @@ int main(void)
     configASSERT(SystemCoreClock == 72000000u);
     NVIC_PriorityGroupConfig(NVIC_PriorityGroup_4);
     battery_create_task();
+    barometer_create_task();
 
     /* The kernel supplies static storage for its idle task. */
     vTaskStartScheduler();

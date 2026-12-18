@@ -17,7 +17,8 @@ def main():
     common = ['main.c', 'stm32f10x_it.c', 'tasks.c', 'queue.c', 'list.c', 'port.c', 'rtos_support.c']
     master = ['crsf.c', 'control_tasks.c', 'angle_control.c', 'rate_control.c', 'mixer.c',
               'motor_pwm.c', 'bluetooth.c', 'tuning.c', 'attitude_estimator.c', 'mpu6050.c', 'health.c']
-    slave = ['battery.c', 'stm32f10x_adc.c', 'stm32f10x_dma.c', 'stm32f10x_gpio.c']
+    slave = ['battery.c', 'stm32f10x_adc.c', 'stm32f10x_dma.c', 'stm32f10x_gpio.c',
+             'barometer.c', 'bmp390_spi.c', 'bmp3.c', 'stm32f10x_spi.c']
     for board, required in [('Master_MCU', common + master), ('Slave_MCU', common + slave)]:
         project = ET.parse(ROOT / board / 'Project.uvprojx')
         names = [n.text for n in project.findall('.//Files/File/FileName')]

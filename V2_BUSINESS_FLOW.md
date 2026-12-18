@@ -2,7 +2,7 @@
 
 [工程入口](README.md) · [交接与历史记录](CHAT_HANDOFF.md) · [PWM 初版 7d2dbec](https://github.com/psaalpha/Quadcopter/tree/7d2dbec912543aa438c2c928ea10295bb3e1ac12)
 
-**主机已实现到 TIM4 四路 CCR 写入。默认 PB6–PB9 保持低电平，尚未上板验证。** 第 1～9 节描述 Master，第 10～11 节描述 Slave 启动与电池采集。未设遥控解锁通道。失联处置和主从通信待设计。
+**主机已实现到 TIM4 四路 CCR 写入。默认 PB6–PB9 保持低电平，尚未上板验证。** 第 1～9 节描述 Master，第 10～12 节描述 Slave 启动、电池与气压采集。未设遥控解锁通道。失联处置和主从通信待设计。
 
 ## 1 · 系统总图
 
@@ -272,14 +272,15 @@ flowchart TD
     C --> D{"系统时钟为 72 MHz？"}
     D -->|否| F["rtos_fault_stop"]
     D -->|是| E["NVIC 分组 4"]
-    E --> Q["创建长度 1 的静态邮箱 BatteryData<br/>创建静态 BatteryTask"]
+    E --> Q["静态创建 BatteryTask 和 BarometerTask<br/>各自配一个长度 1 的静态邮箱"]
     Q --> G["vTaskStartScheduler"]
     G --> H["静态 Idle 任务 · 优先级 0"]
     G --> B1["BatteryTask · 优先级 2<br/>PA3 预置高电平 · PB1 模拟输入<br/>初始化 DMA 与中断"]
+    G --> B2["BarometerTask · 优先级 3<br/>SPI1 · PA4–PA7<br/>初始化 BMP390"]
     G -->|调度器返回| F
     T["FreeRTOS Cortex-M3 端口<br/>SysTick 1 ms · SVC · PendSV"] -.-> G
     classDef task fill:#dbeafe,color:#172554,stroke:#2563eb
-    class B1 task
+    class B1,B2 task
 ```
 
 [从机入口](Slave_MCU/Core/main.c) 在调度器启动前建立邮箱和任务句柄。BatteryTask 与 Idle 各有 128 个 32 位栈元素。主从共用 [FreeRTOSConfig.h](Platform/FreeRTOS/Config/FreeRTOSConfig.h)，分别编译、链接，各自拥有独立的内核状态。第 3 节的从机舵机和校准接线沿用旧版硬件，V2 尚未接入。
@@ -318,8 +319,38 @@ flowchart TD
 
 **如何读取**　[BatteryTask](Slave_MCU/Core/battery.c) 是唯一写入者。每轮都发布一份[四字段快照](Slave_MCU/Core/battery.h)。首轮发布前 `battery_peek(&data)` 返回 `pdFAIL`，之后调用 `xQueuePeek(..., 0)` 复制快照且不移除。读到快照仍需检查 `valid`。显示、主从上报和健康监测尚未接入。
 
+## 12 · 从机 BMP390 采集与气压高度
+
+```mermaid
+flowchart TD
+    A["BarometerTask · 静态栈 256 words<br/>配置 SPI1 和 PA4 片选"] --> C{"初始化 BMP390 成功？"}
+    C -->|否| F["累计初始化错误 · 发布无效快照<br/>vTaskDelay 等待 1 s"] --> C
+    C -->|是| S["Normal 模式 · 25 Hz 自主采样<br/>气压 ×8 · 温度 ×2 · IIR 系数 3"]
+    S --> W["xTaskDelayUntil · 每 20 ms 查询"]
+    W --> Q{"读取 STATUS 0x03<br/>气压和温度均就绪？"}
+    Q -->|未就绪 · 邮箱保持原样| W
+    Q -->|已就绪| D["从 0x04 连读 6 字节<br/>Bosch 驱动补偿温度和气压"]
+    D -->|成功| H["计算标准气压高度<br/>更新三个数值、时间戳和 valid"]
+    Q -->|读失败| E["累计读取错误 · valid 清零<br/>保留历史数值和时间戳"]
+    D -->|读数或补偿失败| E
+    H --> O["xQueueOverwrite"]
+    E --> O
+    O --> M[("BarometerData · 静态邮箱<br/>pressure · temperature · altitude<br/>timestamp · valid")]
+    O --> W
+    classDef task fill:#dbeafe,color:#172554,stroke:#2563eb
+    classDef box fill:#ccfbf1,color:#134e4a,stroke:#0f766e
+    class A,W task
+    class M box
+```
+
+**两种周期**　[气压计任务](Slave_MCU/Core/barometer.c) 每秒查询 50 次。传感器标称每 40 ms 更新一次，只有读到新样本并成功补偿时才刷新有效时间戳。未就绪时不累计读取错误。长期不更新的检测待从机健康任务设计。
+
+**片选与读取**　[SPI1 驱动](Slave_MCU/Drivers/Sensors/BMP390/bmp390_spi.c) 使用 Mode 0、72 MHz 八分频，有限轮询 TXE、RXNE 和 BSY。PA4 每次事务单独拉低，结束或超时拉高。读取 STATUS 占 3 个字节时钟，读取测量值占 8 个字节时钟，均包含地址和一个 Dummy。超时后重新初始化 SPI1。
+
+**邮箱**　初始化失败时也会覆盖无效快照。消费者可用 [barometer_peek](Slave_MCU/Core/barometer.h) 非阻塞读取，再检查 valid 和时间戳。高度以 101325 Pa 为基准，未做起飞点置零。尚未连接显示或主从通信。
+
 ## 验证与维护
 
-两端已通过 Keil、ARM GCC 编译和 9 项 Linux 回归。电池电压精度、蜂鸣器极性、DMA 唤醒与超时恢复、IWDG 实际复位时间、串口并发收发、实际周期、优先级、栈余量、四路波形和电机反馈方向待上板验证。整体时序分析暂缓。
+两端已通过 Keil、ARM GCC 编译，Linux 回归 10 项通过。气压计 SPI 波形和实际更新率、电池电压精度、蜂鸣器极性、DMA 唤醒与超时恢复、IWDG 实际复位时间、串口并发收发、实际周期、优先级、栈余量、四路波形和电机反馈方向待上板验证。整体时序分析暂缓。
 
 Codex 每完成一项大业务，核对源码并更新本页受影响的图、接口与验证状态，在交接文档保留决策历史。未定稿的业务不画成已接通的链路。

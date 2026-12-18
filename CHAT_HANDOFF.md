@@ -6,9 +6,22 @@
 
 [V2 业务框图 · 系统总图、任务通信与输出边界](V2_BUSINESS_FLOW.md)。由 Codex 在每项大业务完成时随源码更新，并核对渲染与验证状态。
 
-## 当前范围 · 2026-12-13 · 从机电池采集与本地报警
+## 当前范围 · 2026-12-18 · 从机 BMP390 气压计
 
-**编译通过，待上板验证。** 从机唯一业务任务为 [BatteryTask](Slave_MCU/Core/battery.c)。任务优先级 2，静态栈 128 words，DMA1 通道 1 抢占优先级 8，DMA 仲裁优先级 Low。优先级和栈大小先用初值，等从机任务齐备再结合调度延迟与栈水位调整。
+**编译通过，待上板验证。** 从机现有 [BatteryTask](Slave_MCU/Core/battery.c) 和 [BarometerTask](Slave_MCU/Core/barometer.c)。后者优先级 3、静态栈 256 words，调试器任务名为 `Barometer`。两者分别独占外设和邮箱。主机业务保持不变。
+
+- **时序**　BMP390 Normal 模式，气压 ×8、温度 ×2、硬件 IIR 系数 3，25 Hz 自动采样。任务用 `xTaskDelayUntil` 每 20 ms 查询一次 DRDY。两个标志都就绪才读数，避免把 50 Hz 查询误记为 50 Hz 新样本。无 SPI DMA、外部中断或额外软件滑动平均。
+- **数据**　按 101325 Pa 计算气压高度，仅供后续显示、日志等读取。气压高度受天气影响。按用户选择取消上电参考点、PA0 按键和相对高度。定高与测距、光流业务另行讨论。
+- **邮箱**　[BarometerData](Slave_MCU/Core/barometer.h) 包含气压 Pa、温度 ℃、气压高度 m、最近有效读取开始时的 Tick 及 valid。初始化失败时发布无效快照，等待 1 s 重试。查询未就绪时保持邮箱不变。读取或补偿失败时保留数值与时间戳并清除 valid，下次成功恢复。观察 `barometer_init_errors` 和 `barometer_read_errors`。长期未就绪的检测留给从机健康任务。
+- **驱动来源**　沿用旧版 freertos 分支 d458668 的 [Bosch BMP3 v2.0.6](Slave_MCU/Drivers/Sensors/BMP390/bmp3.c)，保留 BSD-3-Clause 声明。V2 副本修正多寄存器写入长度，首地址单独传入，3 对寄存器只需再传 5 字节。增加读失败和 ODR 下标检查，移除旧空循环延时，改由 [SPI 适配层](Slave_MCU/Drivers/Sensors/BMP390/bmp390_spi.c) 提供任务延时。
+
+**验证记录**　同源码临时副本中，主从 Keil 各 0 错误、0 警告，ARM GCC 均通过链接与向量检查。从机 GCC Flash 17812 B，RAM 4952 B（含链接器预留）。Linux 10/10 通过。[气压计回归](tests/host/test_barometer.c) 用模拟寄存器调用 Bosch 驱动，覆盖初始化失败、配置写入、Dummy 字节、双 DRDY、补偿与高度计算、错误快照和恢复。未模拟真实总线电平、调度或气压环境。
+
+**上板待做**　用逻辑分析仪核对 PA4–PA7 的片选、9 MHz 时钟、状态读和连续数据读。比较 20 ms 查询间隔与有效时间戳间隔，实测任务栈水位、SPI 失败恢复和电池任务周期。显示、主从通信和从机健康监测尚未接入。
+
+## 历史范围 · 2026-12-13 · 从机电池采集与本地报警
+
+**编译通过，待上板验证。** 此阶段从机唯一业务任务为 [BatteryTask](Slave_MCU/Core/battery.c)。任务优先级 2，静态栈 128 words，DMA1 通道 1 抢占优先级 8，DMA 仲裁优先级 Low。优先级和栈大小先用初值，等从机任务齐备再结合调度延迟与栈水位调整。
 
 - 每 50 ms 通过 `xTaskDelayUntil` 定期采集。PB1 → ADC1_IN9，12 MHz，55.5 周期采样，单次软件触发扫描同一通道 16 次。普通模式 DMA 填充 32 B 静态数组，TC/TE 通过 `eSetBits` 唤醒任务，等待上限 5 Tick。去掉一个最大和一个最小值，用剩余 14 点均值按旧版 3.30 V 参考和 4 倍分压还原。进阶滤波待实测后评估。
 - 本地报警不依赖主机。采集成功且 0.5 V < 电压 < 10.50 V 时 PA3 拉低，其他情况置高。每轮覆盖长度 1 的静态 [BatteryData](Slave_MCU/Core/battery.h) 邮箱。将来各消费者用 `battery_peek` 非阻塞读取，分别检查是否取到快照和本轮是否有效。仅有效采集刷新时间戳。

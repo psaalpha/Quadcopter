@@ -14,11 +14,14 @@ CRSF 和 IMU 分别发布最新输入。100 Hz 外环发布目标角速度和基
 - [CRSF 接收与目标生成](Master_MCU/Drivers/Communication/crsf.c)
 - [通道与校准配置](Master_MCU/BSP/board_config.h)
 
-## 从机电池采集
+## 从机电池与气压采集
 
-[Slave 启动入口](Slave_MCU/Core/main.c) 与主机共用 Platform 中的 CMSIS、SPL 和静态 FreeRTOS 配置。STM32F103C8 核对 72 MHz 时钟，配置 NVIC 分组 4，创建静态邮箱和 [BatteryTask](Slave_MCU/Core/battery.c)，启动 1 ms Tick 调度器。当前从机仅有这一个业务任务。
+[Slave 启动入口](Slave_MCU/Core/main.c) 与主机共用 Platform 中的 CMSIS、SPL 和静态 FreeRTOS 配置。STM32F103C8 核对 72 MHz 时钟，配置 NVIC 分组 4，创建两个静态业务任务和各自的长度 1 邮箱，启动 1 ms Tick 调度器。
 
-每 50 ms 通过 PB1、ADC1 和 DMA1 通道 1 采集 16 点，去极值后换算电压，直接驱动 PA3 低压蜂鸣器并发布 [BatteryData](Slave_MCU/Core/battery.h)。显示、主从上报和从机健康任务待接入。电压精度、报警极性和采样时序待上板验证。
+- [BatteryTask](Slave_MCU/Core/battery.c) 每 50 ms 通过 PB1、ADC1 和 DMA1 通道 1 采集 16 点，去极值后换算电压，直接驱动 PA3 低压蜂鸣器并发布 [BatteryData](Slave_MCU/Core/battery.h)。
+- [BarometerTask](Slave_MCU/Core/barometer.c) 每 20 ms 经 SPI1 检查 BMP390 数据就绪位。传感器按 25 Hz 自主采样，任务通过 [BarometerData](Slave_MCU/Core/barometer.h) 发布补偿后的气压、温度、标准气压高度、时间戳和有效标志。无高度置零或定高控制。
+
+显示、主从上报和从机健康任务待接入。电压精度、报警极性、气压读数和两条采样链路的时序待上板验证。
 
 ## 构建与测试
 

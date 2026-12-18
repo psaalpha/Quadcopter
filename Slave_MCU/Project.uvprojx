@@ -338,7 +338,7 @@
               <MiscControls />
               <Define>USE_STDPERIPH_DRIVER,QUADCOPTER_FREERTOS</Define>
               <Undefine />
-              <IncludePath>.\Core;..\Platform\STM32F1\CMSIS;..\Platform\STM32F1\SPL;..\Platform\FreeRTOS\Config;..\Platform\FreeRTOS\Kernel\include;..\Platform\FreeRTOS\Kernel\portable\RVDS\ARM_CM3</IncludePath>
+              <IncludePath>.\Core;.\Drivers\Sensors\BMP390;..\Platform\STM32F1\CMSIS;..\Platform\STM32F1\SPL;..\Platform\FreeRTOS\Config;..\Platform\FreeRTOS\Kernel\include;..\Platform\FreeRTOS\Kernel\portable\RVDS\ARM_CM3</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -467,6 +467,16 @@
               <FileType>5</FileType>
               <FilePath>..\Platform\STM32F1\SPL\stm32f10x_gpio.h</FilePath>
             </File>
+            <File>
+              <FileName>stm32f10x_spi.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_spi.c</FilePath>
+            </File>
+            <File>
+              <FileName>stm32f10x_spi.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Platform\STM32F1\SPL\stm32f10x_spi.h</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -502,6 +512,16 @@
               <FileType>5</FileType>
               <FilePath>Core\battery.h</FilePath>
             </File>
+            <File>
+              <FileName>barometer.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>Core\barometer.c</FilePath>
+            </File>
+            <File>
+              <FileName>barometer.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>Core\barometer.h</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -531,6 +551,36 @@
               <FileName>rtos_support.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\Platform\FreeRTOS\Config\rtos_support.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Drivers / BMP390</GroupName>
+          <Files>
+            <File>
+              <FileName>bmp390_spi.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>Drivers\Sensors\BMP390\bmp390_spi.c</FilePath>
+            </File>
+            <File>
+              <FileName>bmp390_spi.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>Drivers\Sensors\BMP390\bmp390_spi.h</FilePath>
+            </File>
+            <File>
+              <FileName>bmp3.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>Drivers\Sensors\BMP390\bmp3.c</FilePath>
+            </File>
+            <File>
+              <FileName>bmp3.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>Drivers\Sensors\BMP390\bmp3.h</FilePath>
+            </File>
+            <File>
+              <FileName>bmp3_defs.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>Drivers\Sensors\BMP390\bmp3_defs.h</FilePath>
             </File>
           </Files>
         </Group>
